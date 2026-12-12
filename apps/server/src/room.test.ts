@@ -1,0 +1,120 @@
+import { describe, expect, it } from 'vitest'
+import { countdownTicks, directionNames, neighbor, reconnectMs, tickMs, walkable } from '@maze-duel/core'
+import { Room } from './room'
+
+const start = 10_000
+const go = start + countdownTicks * tickMs
+
+function pair() {
+  const room = new Room('MZ3A7D', 'easy')
+  const blue = room.join('Mai', 'a')!
+  const orange = room.join('An', 'b')!
+  return { room, blue, orange }
+}
+
+function playing() {
+  const match = pair()
+  match.room.setReady('blue', true)
+  match.room.setReady('orange', true)
+  for (let at = start + tickMs; at <= go; at += tickMs) match.room.advance(at)
+  return match
+}
+
+describe('phòng giao hữu do máy chủ điều hành', () => {
+  it('chỉ mở ván khi đủ hai ghế kết nối và cả hai đã Ready', () => {
+    const room = new Room('MZ3A7D', 'easy')
+    room.join('Mai', 'a')
+    expect(room.phase).toBe('WAITING')
+    expect(room.setReady('blue', true)).toBe(false)
+    room.join('An', 'b')
+    expect(room.join('Khách', 'c')).toBeNull()
+    expect(room.phase).toBe('READY')
+    room.setReady('blue', true)
+    expect(room.snapshot(start, true).layout).toBeUndefined()
+    room.setReady('orange', true)
+    expect(room.phase).toBe('COUNTDOWN')
+    const snapshot = room.snapshot(start, true)
+    expect(snapshot.layout?.size).toBe(15)
+    expect(snapshot.layout).not.toHaveProperty('seed')
+    expect(snapshot.seats.blue).not.toHaveProperty('token')
+    room.input('blue', { seq: 1, direction: 'up', roundNumber: 1 }, start + 1)
+    for (let at = start + tickMs; at <= go; at += tickMs) room.advance(at)
+    expect(room.snapshot(go).round?.players.blue?.position).toEqual(snapshot.layout?.starts.blue)
+  })
+
+  it('tiêu thụ hướng đi theo tick, bỏ input cũ và xác nhận sequence', () => {
+    const { room } = playing()
+    const snapshot = room.snapshot(go, true)
+    const maze = snapshot.layout!
+    const position = maze.starts.blue
+    const direction = directionNames.find((value) => walkable(maze, neighbor(position, value)))!
+    room.input('blue', { seq: 20, direction, roundNumber: 2 }, go)
+    room.advance(go + tickMs)
+    expect(room.snapshot(go + tickMs).round?.players.blue?.position).toEqual(position)
+    room.input('blue', { seq: 1, direction, roundNumber: 1 }, go + tickMs)
+    room.input('blue', { seq: 2, direction: null, roundNumber: 1 }, go + tickMs)
+    room.input('blue', { seq: 1, direction: 'left', roundNumber: 1 }, go + tickMs)
+    room.advance(go + tickMs * 2)
+    expect(room.snapshot(go).round?.players.blue?.position).toEqual(neighbor(position, direction))
+    expect(room.snapshot(go).seats.blue?.ackSeq).toBe(2)
+    for (let i = 3; i < 10; i++) room.advance(go + tickMs * i)
+    expect(room.snapshot(go).round?.players.blue?.position).toEqual(neighbor(position, direction))
+  })
+
+  it('phục hồi đúng ghế, giữ nguyên ván trong thời gian chờ và chỉ tạm dừng một lần mỗi người', () => {
+    const { room, blue } = playing()
+    const snapshot = room.snapshot(go, true)
+    room.disconnect('blue', go)
+    room.advance(go + 2000)
+    expect(room.phase).toBe('RECONNECTING')
+    expect(room.snapshot(go + 2000).round).toEqual(snapshot.round)
+    expect(room.resume('wrong-token', 'x', go + 2000)).toBeNull()
+    expect(room.resume(blue.token, 'a2', go + 2000)?.session.side).toBe('blue')
+    expect(room.sideFor('a')).toBeUndefined()
+    expect(room.snapshot(go + 2000).resumeAt).toBe(go + 5000)
+    room.advance(go + 4999)
+    expect(room.phase).toBe('RECONNECTING')
+    room.advance(go + 5000)
+    expect(room.phase).toBe('PLAYING')
+    room.disconnect('blue', go + 5100)
+    room.advance(go + 5150)
+    expect(room.phase).toBe('PLAYING')
+    expect(room.snapshot(go + 5150).round?.tick).toBe(1)
+    expect(room.snapshot(go + 5150).round?.players.blue?.position).toEqual(snapshot.layout?.starts.blue)
+  })
+
+  it('hủy ván hết hạn khi hai người mất kết nối và giữ hạn chờ ban đầu', () => {
+    const { room, blue } = playing()
+    room.disconnect('blue', go)
+    room.disconnect('orange', go + 1000)
+    const deadline = go + reconnectMs
+    expect(room.snapshot(go).reconnectDeadline).toBe(deadline)
+    room.advance(deadline)
+    expect(room.phase).toBe('CANCELLED')
+    expect(room.snapshot(deadline).round?.result).toBeNull()
+    expect(room.resume(blue.token, 'a2', deadline)).toBeNull()
+  })
+
+  it('phản hồi vào lại phòng sương mù theo ghế và chỉ tiếp nhận hành động đúng ván', () => {
+    const room = new Room('MZ3A7D', 'normal', 'fog')
+    room.join('Mai', 'a')
+    room.join('An', 'b')
+    room.setReady('blue', true)
+    room.setReady('orange', true)
+    const blue = room.snapshot(start, true, 'blue')
+    const orange = room.snapshot(start, true, 'orange')
+    expect(blue.layout).toBeUndefined()
+    expect(orange.layout).toBeUndefined()
+    expect(blue.round?.players.orange).toBeNull()
+    expect(orange.round?.players.blue).toBeNull()
+    expect(blue.round?.fog?.cells).not.toBe(orange.round?.fog?.cells)
+    for (let at = start + tickMs; at <= go; at += tickMs) room.advance(at)
+    room.action('blue', { seq: 10, roundNumber: 2, action: { kind: 'use', slot: 0 } })
+    room.action('blue', { seq: 1, roundNumber: 1, action: { kind: 'use', slot: 0 } })
+    room.advance(go + tickMs)
+    room.action('blue', { seq: 1, roundNumber: 1, action: { kind: 'use', slot: 0 } })
+    room.advance(go + 2 * tickMs)
+    expect(room.snapshot(go, false, 'blue').round?.events.map((event) => event.kind)).toEqual(['empty'])
+    expect(room.snapshot(go, false, 'orange').round?.events).toEqual([])
+  })
+})

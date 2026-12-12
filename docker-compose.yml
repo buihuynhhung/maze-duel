@@ -1,0 +1,55 @@
+services:
+  app:
+    build: .
+    init: true
+    restart: unless-stopped
+    environment:
+      MAZE_DB_PATH: ${MAZE_DB_PATH:-/var/lib/maze-duel/maze-duel.sqlite}
+      MAZE_PUBLIC_ORIGIN: https://${MAZE_SITE:-localhost}
+      MAZE_TRUST_LOCAL_PROXY: "1"
+    volumes:
+      - maze_data:/var/lib/maze-duel
+      - maze_backups:/backups
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 3s
+      retries: 4
+      start_period: 10s
+    cpus: 2.0
+    mem_limit: 1400m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging: &logs
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+  caddy:
+    build:
+      context: .
+      target: proxy
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      MAZE_SITE: ${MAZE_SITE:-localhost}
+    ports:
+      - "${MAZE_BIND_ADDRESS:-127.0.0.1}:80:80"
+      - "${MAZE_BIND_ADDRESS:-127.0.0.1}:443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    mem_limit: 192m
+    security_opt:
+      - no-new-privileges:true
+    logging: *logs
+volumes:
+  maze_data:
+  maze_backups:
+  caddy_data:
+  caddy_config:

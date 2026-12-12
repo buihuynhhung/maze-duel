@@ -1,0 +1,128 @@
+# Tiến độ Maze Duel
+
+## Phase 1 · Lõi trò chơi
+
+- [x] Workspace, ứng dụng web và lõi mô phỏng dùng chung
+- [x] Mê cung có seed, quay đối xứng, có vòng lặp và được BFS kiểm tra
+- [x] Điều khiển, va chạm, đồng hồ, chìa khóa, cổng và tiêu chí kết quả
+- [x] Trang chủ, hướng dẫn, luyện tập solo và bot
+- [x] Kiểm thử tự động, kiểm tra trình duyệt và build production
+
+### Kết quả kiểm tra trên Windows
+
+- Vitest đạt 14 ca, gồm kiểm tra mê cung từ 300 seed.
+- Playwright với Chrome đạt 3 ca gồm hoàn thành solo bằng bàn phím, đấu bot có mở Esc trong ván và bố cục ở chiều rộng 390 px.
+- TypeScript và build Vite thành công. Vite cảnh báo kích thước gói Phaser, khoảng 320 KB gzip. Gói này được tải khi mở bàn chơi.
+- Chạy bản production bằng Chrome, kiểm tra hình ảnh trang chủ ở 1440×900 và màn đấu bot ở 1366×768.
+
+## Phase 2 · Giao hữu trực tuyến
+
+- [x] Tạo và tham gia phòng 1vs1 bằng mã hoặc liên kết mời
+- [x] Ready hai phía, đếm ngược, ván kết thúc và chơi lại với bản đồ mới
+- [x] Mô phỏng 20 Hz do server quyết định, input theo số thứ tự, snapshot và nội suy
+- [x] Nối lại ghế bằng phiên của tab, tạm dừng tối đa 30 giây và đếm ngược tiếp tục
+- [x] Hai trình duyệt Chrome độc lập hoàn thành một ván giao hữu
+
+### Kết quả kiểm tra trên Windows
+
+- Vitest đạt 18 ca. Bốn ca mới kiểm tra Ready, input, khôi phục phiên và hủy ván khi hết hạn.
+- Playwright đạt 4 ca. Ca giao hữu chạy hai tiến trình Chrome độc lập và kiểm tra đồng bộ hai chiều, ngắt kết nối giữa ván, giữ đồng hồ và vị trí, hoàn thành ván, nhận cùng kết quả và chơi lại. Chạy lặp riêng ca giao hữu thêm hai lượt, cả hai đều đạt.
+- TypeScript và build Vite thành công. Chrome mở bản production do Express phục vụ, kiểm tra vào phòng, bàn đấu trực tuyến và thao tác rời phòng làm hủy ván.
+- Phòng và kết quả giao hữu lưu trong bộ nhớ tiến trình ở giai đoạn này.
+
+## Phase 3 · Chiến thuật và tầm nhìn
+
+- [x] Hai ô vật phẩm, tăng tốc, bẫy, radar, khiên và hồi chung
+- [x] Công tắc, cửa có thời hạn và kiểm tra đường còn hợp lệ trước khi đóng
+- [x] Toàn bản đồ và sương mù trong luyện tập lẫn giao hữu, snapshot lọc theo ghế
+- [x] Vật phẩm đối xứng và kiểm tra cân bằng trên cả ba kích thước
+- [x] Nhạc phòng chờ, âm thanh sự kiện, điều chỉnh âm lượng và confetti khi thắng
+
+### Kết quả kiểm tra trên Windows
+
+- Vitest đạt 28 ca. Kiểm tra bố trí chiến thuật trên 300 seed, hai ô kho, thời hạn và hồi chiêu, va chạm cửa, khiên chặn bẫy và dữ liệu sương mù theo ghế.
+- Playwright đạt 5 ca. Hai tiến trình Chrome độc lập kiểm tra công tắc đóng rồi tự mở cửa, kết nối lại, hoàn thành ván, nhặt và dùng radar có âm báo. Kiểm tra gói gửi cho cả hai ghế trước, trong và sau radar để xác nhận dữ liệu ngoài tầm nhìn được lọc.
+- TypeScript và build Vite thành công. Bản production do Express phục vụ được kiểm tra bằng hai tiến trình Chrome và đã xác nhận tầm nhìn, nhặt vật phẩm và radar trên bàn chơi.
+- Thông số vật phẩm và tầm nhìn có trong cấu hình lõi. Thiết lập theo vòng của quản trị viên thuộc giai đoạn quản trị.
+
+## Phase 4 · Tài khoản và giải đấu chính thức
+
+- [x] Tạo tài khoản, đăng nhập, cookie phiên và quyền ban tổ chức
+- [x] Tạo giải, đăng ký, duyệt, hạt giống, bốc thăm và miễn đấu
+- [x] BO1/BO3/BO5, ghế chính thức theo tài khoản, nghỉ giữa ván và khóa giờ mở phòng theo lịch
+- [x] Ghi kết quả trên SQLite WAL, tự điền vòng sau, tranh hạng ba và công bố Top 3
+- [x] Giao diện giải đấu, lịch thi đấu, duyệt đăng ký và bảng xếp hạng
+
+### Kết quả kiểm tra trên Windows
+
+- Vitest đạt 84 ca. Trong đó 49 ca chạy giải từ đầu đến cuối cho từng quy mô 2–50 người, xác nhận số miễn đấu, người đi tiếp, hai ghế tranh hạng ba và cách trao giải cho quy mô hai hoặc ba người.
+- Kiểm tra BO1/BO3/BO5, ván hòa, nghỉ 15 giây, ghi lặp cùng dữ liệu, khóa lịch khi đã bắt đầu, từ chối người ngoài cặp và khôi phục điểm khi mở lại SQLite WAL.
+- Playwright đạt 6 ca. Ca giải chính thức chạy trực tiếp trên bản production Express với hai tiến trình Chrome để kiểm tra luồng đăng ký, duyệt, xếp lịch và thi đấu BO1. Các ca giao hữu và luyện tập chạy qua Vite.
+- TypeScript và build Vite thành công. Bản production hiển thị đúng sơ đồ sáu người có miễn đấu, lịch và Top 3.
+- Khi đạt giới hạn hòa của giải, trận chờ ban tổ chức xử lý theo quy trình Phase 5.
+
+## Phase 5 · Điều hành, khán giả và lịch sử trận
+
+- [x] Trang điều hành cho ban tổ chức, theo dõi trạng thái trận và kết nối, cấu hình luật và tầm nhìn theo vòng
+- [x] Tạm dừng, tiếp tục, cho đấu lại, xử lý vắng mặt hoặc sự cố và hủy kết quả khi trận nhận suất chưa bắt đầu
+- [x] Mở thêm ván phụ hoặc phân xử khi chạm giới hạn hòa
+- [x] Khán giả xem toàn bản đồ và toàn màn hình, mặc định trễ 30 giây, có thể chỉnh hoặc tắt
+- [x] Nhật ký có thời gian, tài khoản, lý do và dữ liệu trước/sau cho thao tác thay đổi kết quả
+- [x] Phát lại từng ván đã ghi trên SQLite, tua, đổi tốc độ và tải dữ liệu kỹ thuật theo quyền
+- [x] Xuất CSV kết quả và Top 3 cho ban tổ chức
+
+### Kết quả kiểm tra trên Windows
+
+- Vitest đạt 90 ca. Kiểm tra nâng dữ liệu Phase 4, mở ván phụ, cập nhật và thu hồi suất đi tiếp, ghi replay, lọc khán giả tại ngưỡng 30 giây và an toàn dữ liệu CSV.
+- Playwright với Chrome đạt 7 ca. Ca Phase 5 chạy trên bản production Express, kiểm tra quyền của ban tổ chức, người chơi, khán giả và khách chưa đăng nhập, cùng luồng tạm dừng, tiếp tục, xem trễ, xử lý hòa, audit, replay và tải CSV.
+- TypeScript và build Vite thành công. Vite vẫn cảnh báo kích thước gói Phaser.
+- Replay có từ các ván được ghi kể từ Phase 5. Luồng khán giả cần đệm lại sau khi khởi động lại máy chủ.
+
+## Phase 6 · Vận hành và kiểm thử
+
+### E2E hai trình duyệt
+
+- [x] 7 ca Playwright đạt trên Windows. Luồng giao hữu, tầm nhìn và giải chính thức dùng hai tiến trình Chrome và Edge độc lập. Kiểm tra đi hết ván, kết nối lại, kết quả do máy chủ xác nhận và quyền điều hành.
+- [x] 93 ca Vitest, TypeScript và build production đạt. Vite còn cảnh báo kích thước gói Phaser.
+
+### Tải 50 kết nối
+
+- [x] Chạy `npm run test:load` trong 60 giây với 20 người chơi WebSocket ở 10 trận chính thức, bản đồ khó có sương mù, cùng 30 khán giả HTTP lấy khung hình trễ 30 giây.
+- Máy AMD Ryzen 5 5500GT, Linux x86_64 trên WSL 2, Node.js 22.24.0. Container chứa cả máy chủ lẫn máy phát tải được giới hạn 2 CPU và 1.400 MiB theo cgroup.
+- Không có ngắt kết nối hoặc lỗi ping. Phép đo chạy trên loopback của container, với độ trễ mạng theo môi trường cục bộ.
+- Mỗi người chơi nhận ít nhất 1.165 snapshot đang chơi. Mỗi khán giả nhận ít nhất 92 khung hình đang chơi sau khi đệm đủ 30 giây.
+
+| Chỉ số | Số mẫu | p95 | Lớn nhất |
+| --- | ---: | ---: | ---: |
+| Vòng khứ hồi WebSocket | 1.140 | 7,77 ms | 22,31 ms |
+| Khoảng cách giữa snapshot | 23.280 | 51,45 ms | 75,57 ms |
+| Phản hồi HTTP cho khán giả | 5.970 | 4,26 ms | 25,96 ms |
+
+### Rà soát bảo mật
+
+- [x] Kiểm tra origin HTTPS cho API ghi dữ liệu và Socket.IO, thêm CSP, HSTS, chặn nhúng trang và áp dụng cookie phiên Secure. API điều hành, audit, replay và CSV tiếp tục yêu cầu quyền tương ứng.
+- [x] Quét ngoại tuyến bằng Trivy 0.77.0 với cơ sở cảnh báo tải ngày 11/12/2026. Nâng `ws` cho `engine.io-client` lên 8.23.2 để xử lý CVE-2026-140009. Lần quét lại không báo mức cao hoặc nghiêm trọng trong lockfile và ảnh ứng dụng trong phạm vi cơ sở dữ liệu của Trivy.
+- [x] Rà soát lại Caddy ngày 11/12/2026. Trivy tái hiện đúng ba cảnh báo HIGH trong thư viện Go của ảnh chính thức Caddy 2.11.9. Ảnh proxy của Maze Duel biên dịch Caddy 2.11.9 với các module đã khóa theo bản vá upstream. [Bản cập nhật upstream](https://github.com/caddyserver/caddy/pull/8368)
+
+| Cảnh báo | Ảnh Caddy chính thức | Binary Maze Duel |
+| --- | --- | --- |
+| CVE-2026-116587 | `go-jose/v3` 3.0.5 | Smallstep đã chuyển sang `go-jose/v4` 4.1.9. `caddy build-info` xác nhận đã loại v3. |
+| CVE-2026-116591 | `klauspost/compress` 1.20.1 | `klauspost/compress` 1.20.3 |
+| CVE-2026-78661 | `golang.org/x/net` 0.60.0 | `golang.org/x/net` 0.62.0 |
+
+- [x] Trivy 0.77.0 quét ngoại tuyến hai ảnh Compose cuối với `--ignorefile /dev/null`. Ảnh Caddy và ảnh ứng dụng đều ghi nhận **0 HIGH, 0 CRITICAL** trong dữ liệu quét. Trivy ghi nhận cảnh báo danh sách EOL chưa có mục Alpine 3.25 và vẫn chạy bộ quét Alpine cùng bộ quét thư viện.
+
+### Docker Compose
+
+- [x] Build và chạy cả ứng dụng lẫn Caddy bằng Docker Engine 29.10.2 và Compose 5.8.1 trên Linux WSL 2. Container ứng dụng chạy UID 1000, health check đạt, cổng Express chỉ có trong mạng Compose. SQLite, backup và dữ liệu chứng chỉ có volume riêng.
+- [x] Build lại Compose với binary Caddy đã vá. Go xác minh checksum module rồi biên dịch với mạng tắt. Ứng dụng và proxy cùng khởi động thành công trên stack thử.
+
+### HTTPS
+
+- [x] Thử chuyển hướng HTTP 308, TLS 1.3 với CA cục bộ đã xác minh và hai trình duyệt vào chung một ván qua WSS. Kiểm tra header bảo mật và cookie phiên. ACME trên tên miền công khai nằm ngoài môi trường thử cục bộ.
+- [x] Kiểm tra lại trên ảnh Caddy mới. HTTP 308, TLS 1.3 với CA cục bộ, HSTS, CSP và cookie Secure đạt. Chrome và Edge vào cùng phòng qua WSS, cùng Ready, hiển thị bàn đấu và trở lại ván khi Edge tải lại trang.
+
+### Sao lưu và khôi phục
+
+- [x] Sao lưu khi SQLite còn chạy WAL, tải tệp ra ngoài volume, nhập lại và khởi động app từ tệp phục hồi. Kiểm tra phiên cũ mất hiệu lực, đăng nhập lại được, dữ liệu ở thời điểm sao lưu còn đủ và có thể quay lại dữ liệu gốc.
+- [x] Kiểm tra tự động xác nhận kết quả chính thức, audit và replay còn sau phục hồi. Lệnh từ chối ghi đè và từ chối tệp SQLite sai schema.

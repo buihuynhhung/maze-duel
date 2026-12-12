@@ -1,0 +1,11 @@
+{
+	admin off
+	skip_install_trust
+	http_port {$MAZE_CADDY_HTTP_PORT:80}
+	https_port {$MAZE_CADDY_HTTPS_PORT:443}
+}
+
+{$MAZE_SITE:localhost} {
+	encode gzip
+	reverse_proxy {$MAZE_UPSTREAM:app:3001}
+}

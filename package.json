@@ -1,0 +1,34 @@
+{
+  "name": "maze-duel",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.13.0" },
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "dev": "concurrently -k -n server,web \"npm run dev:server\" \"npm run dev:web\"",
+    "dev:server": "npm run dev -w @maze-duel/server",
+    "dev:web": "npm run dev -w @maze-duel/web --",
+    "start": "npm run start -w @maze-duel/server",
+    "admin:create": "npm run admin:create -w @maze-duel/server --",
+    "db:backup": "node --import tsx apps/server/src/database-cli.ts backup",
+    "db:restore": "node --import tsx apps/server/src/database-cli.ts restore",
+    "build": "npm run build -w @maze-duel/web",
+    "preview": "npm run preview -w @maze-duel/web --",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "test:load": "node --import tsx tests/load.ts"
+  },
+  "overrides": {
+    "engine.io-client": { "ws": "8.23.2" }
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.56.1",
+    "@types/node": "^22.18.12",
+    "concurrently": "^9.2.1",
+    "typescript": "~5.9.3",
+    "vite": "^8.4.2",
+    "vitest": "^4.0.0"
+  }
+}

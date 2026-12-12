@@ -1,0 +1,63 @@
+# Kiến trúc Maze Duel
+
+## Phase 1
+
+```text
+React (trang, HUD, thiết lập)
+        ↕ trạng thái ván và input
+Bộ điều khiển luyện tập (đồng hồ, tick 20 Hz, bot)
+        ├─ @maze-duel/core (mê cung, BFS và luật)
+        └─ Phaser 3 (render và nội suy ở 60 FPS)
+```
+
+`packages/core` chứa luật thuần TypeScript, nhận thời gian và input tường minh. Mô-đun này độc lập với browser, Phaser và transport. Trang luyện tập trong `apps/web` giữ timeline đơn điệu, phát input cho mô phỏng và dựng HUD theo trạng thái trả về. Phaser vẽ bản đồ, vật thể và nhân vật từ trạng thái mô phỏng.
+
+Sinh mê cung trên lưới kích thước lẻ. DFS đi trên đồ thị ô hành lang đã gộp các cặp cạnh quay 180°, rồi mở mỗi cạnh được chọn cùng ảnh quay của nó. Thêm các cặp cạnh để tạo vòng lặp. BFS kiểm tra liên thông và xác nhận hai bên có đúng cùng độ dài tuyến tối ưu qua ba chìa khóa. Tính tuyến có xét mọi thứ tự thu thập. Seed luyện tập được tạo tại trình duyệt.
+
+## Phase 2 · Giao hữu trực tuyến
+
+Express và Socket.IO chạy trong một tiến trình ở `apps/server`. Vite chuyển tiếp `/socket.io` và `/api` trong development. Khi chạy build production, Express phục vụ tệp web và Socket.IO cùng origin.
+
+Máy chủ giữ phòng sáu ký tự, hai ghế và token nối lại ngẫu nhiên cho mỗi ghế. Token chỉ được trả cho kết nối giữ ghế và được lưu theo tab qua `sessionStorage`. Kết nối mới phải xuất trình token để tiếp tục. Phòng, token và kết quả giao hữu tồn tại trong bộ nhớ tiến trình.
+
+Máy chủ dùng `@maze-duel/core` để chạy mô phỏng 20 Hz và xác nhận Ready, chuyển động, chìa khóa, thời gian và kết quả. Mỗi input mang một hướng hoặc lệnh nhả phím, số thứ tự và số ván. Server kiểm tra ghế, schema, giới hạn tần suất, số ván và thứ tự. Hướng đang giữ cần heartbeat, hết hạn sau 400 ms. Chạm phím ngắn được giữ tối đa đến lần di chuyển hợp lệ kế tiếp. Cả hai người nhận cùng kết quả server. Snapshot định kỳ dùng sự kiện volatile. Sự kiện vào phòng, tạo bản đồ và đổi trạng thái dùng hàng đợi thông thường của Socket.IO. Khi vào lại phòng, server gửi snapshot đầy đủ. Bản đồ công khai được truyền khi bắt đầu đếm ngược và khi vào lại phòng. Seed giữ trên máy chủ.
+
+Phaser nội suy cả hai nhân vật. Client dự đoán tối đa một ô của người chơi local trong khi chờ server xác nhận input rồi cập nhật theo vị trí server. HUD và kết quả luôn dùng snapshot. Ping đo vòng khứ hồi và giúp đồng bộ đồng hồ hiển thị khi nối lại.
+
+Trận đi qua `WAITING`, `READY`, `COUNTDOWN`, `PLAYING` và `ROUND_END`. `RECONNECTING` giữ nguyên tick ván khi còn lượt tạm dừng, rồi đếm ngược 3 giây khi hai ghế kết nối lại. Mỗi ghế có một lượt tạm dừng trên mỗi ván. `CANCELLED` ghi nhận hết hạn nối lại hoặc chủ động rời phòng trong ván giao hữu.
+
+## Phase 3 · Chiến thuật và tầm nhìn
+
+Lõi tạo bốn cặp vật phẩm, hai cửa và hai công tắc quay đối xứng 180°. Mỗi bố cục chiến thuật được kiểm tra bằng BFS trước ván. Hai cửa có thể đóng đồng thời mà các hành lang vẫn liên thông. Khi gạt công tắc, máy chủ kiểm tra thêm vị trí hiện tại của hai nhân vật và khả năng thu các chìa khóa còn lại trước khi vào cổng. Xếp hạng khi hết giờ tiếp tục dùng mê cung cơ sở. Các thông số hiệu ứng nằm trong `TacticalConfig` để sau này nối với trang quản trị.
+
+Máy chủ xử lý vật phẩm và công tắc theo tick cùng mô phỏng di chuyển. Gói hành động có số thứ tự riêng, số ván và loại thao tác. Mỗi ghế chỉ gửi yêu cầu dùng ô vật phẩm hoặc gạt công tắc. Hiệu ứng, hồi chiêu, bẫy và cửa dùng tick của ván, nên cùng dừng khi chờ kết nối lại.
+
+Phòng sương mù gửi snapshot riêng theo ghế. Máy chủ giữ địa hình người đó đã đi qua và chiếu tầm nhìn Manhattan mặc định 4 ô. Gói Fog chỉ chứa địa hình đã biết, đối tượng đang thấy và dữ liệu HUD công khai như số chìa khóa. Bản đồ đầy đủ và vị trí đối thủ ngoài tầm chỉ xuất hiện trong gói của người đang dùng radar. Địa hình thấy qua radar không được ghi vào bộ nhớ khám phá. Phòng Toàn bản đồ tiếp tục nhận địa hình đầy đủ khi bắt đầu và khi kết nối lại. Cả hai chế độ giữ seed trên máy chủ.
+
+Âm thanh dùng Web Audio với âm báo tổng hợp tại trình duyệt. Sự kiện vật phẩm cá nhân đi cùng snapshot để phát âm thanh và cập nhật HUD. Luyện tập dùng lại lõi mô phỏng và bộ lọc tầm nhìn trong trình duyệt.
+
+## Phase 4 · Tài khoản và giải đấu
+
+SQLite dùng WAL, khóa ngoại và migration theo `PRAGMA user_version`. Tài khoản, phiên, danh sách đăng ký, cấu hình giải, ghế từng trận và kết quả ván được lưu trong cơ sở dữ liệu. Mật khẩu băm scrypt với salt, token phiên ngẫu nhiên chỉ lưu bản băm và trình duyệt nhận cookie HttpOnly. Quyền điều hành được cấp qua lệnh cục bộ. API kiểm tra quyền trước các thao tác duyệt, bốc thăm và xếp lịch.
+
+Bốc thăm tạo sơ đồ có số ghế là lũy thừa của hai. Các ghế thiếu tạo suất miễn đấu và điền ngay người tiếp theo trong cùng giao dịch tạo sơ đồ. Phòng chính thức được mở theo định danh trận khi người đã duyệt vào phòng. Socket.IO đọc phiên tài khoản và đối chiếu ghế. Trình duyệt gửi Ready và input, còn máy chủ giao tiếp trực tiếp với kho kết quả khi mô phỏng trả kết quả ván.
+
+Một giao dịch ghi ván theo khóa `(match_id, number)`, cập nhật điểm BO, điền người thắng vào vòng kế tiếp và đưa người thua bán kết vào trận tranh hạng ba. Gửi lại cùng kết quả sử dụng dữ liệu đã ghi. Nếu hết giới hạn hòa, trạng thái chờ xử lý giữ nguyên sơ đồ. Khi khởi động lại tiến trình, những ván đã ghi được giữ và ván đang dở bắt đầu lại khi cả hai sẵn sàng. Top 3 công bố sau chung kết và trận tranh hạng ba nếu có.
+
+## Phase 5 · Điều hành, khán giả và replay
+
+Migration 002 thêm cấu hình điều hành, giới hạn hòa bổ sung từng trận, nhật ký audit và bản phát lại. Dữ liệu tài khoản và giải từ migration 001 được giữ nguyên. Lệnh điều hành kiểm tra quyền ban tổ chức và ghi thời điểm, người thực hiện, lý do, dữ liệu trước/sau cùng mã yêu cầu. SQLite ghi quyết định và cập nhật sơ đồ trong cùng giao dịch. Trận nhận suất đã bắt đầu chặn việc rút suất. Cấp thêm ván phụ tăng hạn hòa một ván và giữ nguyên tỷ số.
+
+Ban tổ chức nhận trạng thái kết nối và giai đoạn ván để điều hành. Luồng khán giả dùng bộ đệm ảnh chụp toàn bàn riêng, có giới hạn thời gian lưu. Server chọn khung hình có dấu thời gian cách hiện tại ít nhất bằng độ trễ của giải. Nếu bộ đệm chưa đủ, API chỉ trả trạng thái chờ. Tài khoản được xếp vào trận chưa kết thúc không được mở luồng đó. Khi tắt, server bỏ các khung hình đã đệm của giải.
+
+Lõi mô phỏng đưa các khung hình và input đã áp dụng theo tick vào bản ghi. Replay nén và lưu seed, phiên bản thuật toán, luật, input và các lần chuyển giai đoạn để đối chiếu tranh chấp. Bản phát lại hoàn tất được lưu cùng kết quả chính thức. Bản làm lại hoặc bị hủy vẫn có thể xem lại theo trạng thái lưu trữ. Chỉ ban tổ chức có thể đọc bản phát lại hoặc tải dữ liệu kỹ thuật. Luồng khán giả và giao thức phòng chơi không dùng kho replay.
+
+CSV kết quả được tải bằng tài khoản ban tổ chức. Tệp UTF-8 có BOM, gồm trận, tỷ số, lịch UTC và các hạng đã công bố. Giá trị bắt đầu như công thức bảng tính được ghi dưới dạng văn bản.
+
+## Phase 6 · Vận hành
+
+Caddy kết thúc TLS, chuyển tiếp WebSocket và giữ dữ liệu chứng chỉ trong volume riêng. Express chạy dưới tài khoản `node`, kiểm tra origin đã cấu hình và nhận IP client qua đúng một proxy. SQLite, bản sao lưu và chứng chỉ có các volume riêng.
+
+Lệnh sao lưu dùng `VACUUM INTO` để chụp trạng thái SQLite đang mở WAL. Bản sao được xác minh và công bố ở đường dẫn mới. Khôi phục kiểm tra lại bản sao và xóa các phiên cũ trước khi công bố tệp mới. Việc đổi đường dẫn cơ sở dữ liệu là thao tác triển khai có thể đảo ngược.
+
+Tài liệu kỹ thuật gồm [Vite](https://vite.dev/guide/), [Phaser 3.90](https://phaser.io/oss/docs/api-documentation/3.90.0/typedef/types-core), [Vitest](https://main.vitest.dev/guide/), [cơ chế chuyển phát Socket.IO](https://socket.io/docs/v4/delivery-guarantees/) và [SQLite tích hợp trong Node.js](https://nodejs.org/download/release/v22.23.0/docs/api/sqlite.html).

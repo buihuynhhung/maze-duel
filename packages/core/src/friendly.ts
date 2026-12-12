@@ -1,0 +1,54 @@
+import type { Difficulty, Direction, Side } from './maze'
+import type { TacticalAction } from './tactics'
+import type { PublicMaze, RoundFrame, ViewMode } from './visibility'
+import type { Series } from './tournament'
+
+export const roomCodePattern = /^[2-9A-HJ-NP-Z]{6}$/
+export const reconnectMs = 30_000
+export const inputHeartbeatMs = 100
+export const inputLeaseMs = 400
+
+export type RoomPhase = 'WAITING' | 'READY' | 'COUNTDOWN' | 'PLAYING' | 'RECONNECTING' | 'PAUSED' | 'ROUND_END' | 'CANCELLED'
+export type Seat = { name: string; ready: boolean; connected: boolean; ackSeq?: number }
+export type RoomSnapshot = {
+  code: string
+  revision: number
+  difficulty: Difficulty
+  mode: ViewMode
+  phase: RoomPhase
+  seats: Record<Side, Seat | null>
+  roundNumber: number
+  round: RoundFrame | null
+  layout?: PublicMaze
+  serverTime: number
+  reconnectDeadline: number | null
+  resumeAt: number | null
+  cancelled: 'timeout' | 'left' | null
+  official?: Series
+}
+
+export type CommandError = 'invalid' | 'missing' | 'full' | 'session' | 'already' | 'inactive' | 'limited' | 'busy' |
+  'sign-in' | 'forbidden' | 'scheduled'
+export type Reply<T = undefined> = { ok: true; value: T } | { ok: false; error: CommandError }
+export type Session = { code: string; token: string; side: Side }
+export type Entry = { session: Session; snapshot: RoomSnapshot }
+export type MoveInput = { seq: number; roundNumber: number; direction: Direction | null }
+export type ActionInput = { seq: number; roundNumber: number; action: TacticalAction }
+
+export interface ClientEvents {
+  'room:create': (payload: { name: string; difficulty: Difficulty; mode: ViewMode }, reply: (value: Reply<Entry>) => void) => void
+  'room:join': (payload: { name: string; code: string }, reply: (value: Reply<Entry>) => void) => void
+  'room:resume': (payload: Pick<Session, 'code' | 'token'>, reply: (value: Reply<Entry>) => void) => void
+  'match:enter': (payload: { matchId: string }, reply: (value: Reply<Entry>) => void) => void
+  'room:ready': (payload: { ready: boolean }, reply: (value: Reply) => void) => void
+  'room:leave': (reply: (value: Reply) => void) => void
+  'game:input': (payload: MoveInput) => void
+  'game:action': (payload: ActionInput) => void
+  'clock:ping': (reply: (serverTime: number) => void) => void
+}
+
+export interface ServerEvents {
+  'room:snapshot': (snapshot: RoomSnapshot) => void
+  'room:replaced': () => void
+  'room:closed': () => void
+}
