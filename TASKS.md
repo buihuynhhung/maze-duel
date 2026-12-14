@@ -173,5 +173,7 @@
 - [x] Người chơi rút đăng ký khi giải còn mở. Ban tổ chức sửa cấu hình hoặc xóa giải trước khi bốc thăm; việc sửa và rút đăng ký có audit.
 - [x] Bot Trung bình và Khó giữ vật phẩm cho lúc có ích thay vì dùng ngay; bot Dễ giữ cách cũ.
 - [x] Lịch sử giao hữu trong trang Tài khoản và bảng xếp hạng giao hữu ở sảnh Giao hữu (migration 004).
-- Vitest đạt 130 ca. Playwright đạt 7 ca trên Node.js 26.
+- [x] CI có thêm job build ảnh Docker, chạy container, kiểm tra `/api/health`, trang chủ, lệnh tạo ban tổ chức và đặt lại mật khẩu, và xác nhận Node.js 26 trong ảnh.
+- [x] Canvas vẽ góc bo bằng `arcTo` khi trình duyệt chưa có `roundRect` (Safari < 16, Firefox < 112). Hình vẽ trùng với `roundRect` gốc từng pixel.
+- Vitest đạt 130 ca. Playwright đạt 7 ca trên Node.js 26. Thử tải trên Node.js 26.15.0 (4 CPU Xeon): 0 mất kết nối, khoảng cách snapshot p95 51,08 ms, mỗi khán giả nhận ít nhất 106 khung hình PLAYING, khoảng cách khung hình khán giả p95 300 ms.
 - Còn hạn chế: không có email nên quên mật khẩu phải nhờ người quản trị; bảng xếp hạng vẫn có thể bị nâng bằng tài khoản phụ; bot chưa dùng công tắc cửa.

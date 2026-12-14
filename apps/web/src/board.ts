@@ -30,13 +30,11 @@ function pen(ctx: CanvasRenderingContext2D) {
       ctx.stroke()
     },
     fillRoundedRect(x: number, y: number, w: number, h: number, r: number) {
-      ctx.beginPath()
-      ctx.roundRect(x, y, w, h, r)
+      roundedPath(ctx, x, y, w, h, r)
       ctx.fill()
     },
     strokeRoundedRect(x: number, y: number, w: number, h: number, r: number) {
-      ctx.beginPath()
-      ctx.roundRect(x, y, w, h, r)
+      roundedPath(ctx, x, y, w, h, r)
       ctx.stroke()
     },
     lineBetween(x1: number, y1: number, x2: number, y2: number) {
@@ -89,6 +87,22 @@ function paintTerrain(ctx: CanvasRenderingContext2D, map: BoardTerrain, tile: nu
       }
     }
   }
+}
+
+/** `roundRect` needs Safari 16 or Firefox 112; older browsers get the same path drawn with arcs. */
+function roundedPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  ctx.beginPath()
+  if (typeof ctx.roundRect === 'function') {
+    ctx.roundRect(x, y, w, h, r)
+    return
+  }
+  const radius = Math.max(0, Math.min(r, w / 2, h / 2))
+  ctx.moveTo(x + radius, y)
+  ctx.arcTo(x + w, y, x + w, y + h, radius)
+  ctx.arcTo(x + w, y + h, x, y + h, radius)
+  ctx.arcTo(x, y + h, x, y, radius)
+  ctx.arcTo(x, y, x + w, y, radius)
+  ctx.closePath()
 }
 
 export function mountBoard(parent: HTMLElement, readRound: () => BoardState, onReady: () => void) {
