@@ -33,3 +33,17 @@ export const responseSecurity: RequestHandler = (_request, response, next) => {
   }
   next()
 }
+
+export const trustLocalProxy = process.env.MAZE_TRUST_LOCAL_PROXY === '1'
+
+/**
+ * The client address of a request. Behind the single trusted proxy (Caddy) it is the last
+ * X-Forwarded-For entry, the one that proxy appended; any earlier entry came from the client.
+ * This matches Express with `trust proxy` set to 1.
+ */
+export function clientAddress(headers: IncomingHttpHeaders, remote: string | undefined) {
+  const forwarded = headers['x-forwarded-for']
+  const chain = (Array.isArray(forwarded) ? forwarded.join(',') : forwarded ?? '').split(',').map((part) => part.trim()).filter(Boolean)
+  const address = trustLocalProxy && chain.length ? chain.at(-1)! : remote ?? 'unknown'
+  return address.startsWith('::ffff:') ? address.slice(7) : address
+}

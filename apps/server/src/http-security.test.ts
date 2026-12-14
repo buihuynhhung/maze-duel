@@ -27,4 +27,15 @@ describe('chính sách HTTP và Socket.IO', () => {
     expect(firstParty({ host: 'localhost:3001' })).toBe(true)
     expect(firstParty({ origin: 'null', host: 'localhost:5173' })).toBe(false)
   })
+
+  it('lấy địa chỉ client từ proxy tin cậy và bỏ qua X-Forwarded-For do client tự gửi', async () => {
+    vi.stubEnv('MAZE_TRUST_LOCAL_PROXY', '1')
+    const trusted = await import('./http-security')
+    expect(trusted.clientAddress({ 'x-forwarded-for': '6.6.6.6, 203.0.113.9' }, '172.18.0.3')).toBe('203.0.113.9')
+    expect(trusted.clientAddress({}, '::ffff:172.18.0.3')).toBe('172.18.0.3')
+    vi.resetModules()
+    vi.stubEnv('MAZE_TRUST_LOCAL_PROXY', '')
+    const direct = await import('./http-security')
+    expect(direct.clientAddress({ 'x-forwarded-for': '6.6.6.6' }, '198.51.100.4')).toBe('198.51.100.4')
+  })
 })

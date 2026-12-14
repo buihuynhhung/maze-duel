@@ -16,7 +16,9 @@ export function publicLayout({ maze }: Round): Broadcast['layout'] {
 }
 
 export type ReplayArchive = {
-  view: ReplayView
+  view: Omit<ReplayView, 'frames'>
+  /** Each frame already serialized as JSON when it was captured, so archiving a game costs no large stringify. */
+  frames: readonly string[]
   trace: {
     algorithm: string
     seed: number
@@ -30,7 +32,8 @@ export type ReplayArchive = {
 
 export class ReplayRecorder {
   private readonly id = randomUUID()
-  private readonly frames: BroadcastFrame[] = []
+  private readonly frames: string[] = []
+  private last: Pick<BroadcastFrame, 'at' | 'phase'> | null = null
   private readonly inputs: ReplayArchive['trace']['inputs'] = []
   private readonly transitions: ReplayArchive['trace']['transitions'] = []
   private readonly layout: Broadcast['layout']
@@ -55,12 +58,13 @@ export class ReplayRecorder {
   }
 
   capture(round: Round, phase: RoomPhase, at: number, force = false) {
-    const previous = this.frames.at(-1)
+    const previous = this.last
     at = Math.max(at, previous?.at ?? at)
     const changed = previous?.phase !== phase
     if (changed) this.transitions.push({ at, phase, tick: round.tick })
     if (force || changed || !previous || at - previous.at >= 100) {
-      this.frames.push(broadcastFrame(round, phase, at))
+      this.frames.push(JSON.stringify(broadcastFrame(round, phase, at)))
+      this.last = { at, phase }
     }
   }
 
@@ -68,11 +72,21 @@ export class ReplayRecorder {
     return {
       view: {
         id: this.id, matchId: this.matchId, roundNumber: this.roundNumber, startedAt: this.startedAt,
-        duration: Math.max(0, at - this.startedAt), status, names: this.names, layout: this.layout, frames: [...this.frames],
+        duration: Math.max(0, at - this.startedAt), status, names: this.names, layout: this.layout,
       },
+      frames: [...this.frames],
       trace: { algorithm: replayAlgorithm, seed: this.seed, size: this.layout.size, durationTicks: this.durationTicks,
         config: this.config, inputs: this.inputs, transitions: this.transitions },
     }
+  }
+}
+
+/** The stored JSON documents of a replay: the playback view and the technical trace. */
+export function encodeReplay({ view, frames, trace }: ReplayArchive) {
+  const meta = JSON.stringify(view)
+  return {
+    payload: `${meta.slice(0, -1)},"frames":[${frames.join(',')}]}`,
+    trace: JSON.stringify(trace),
   }
 }
 

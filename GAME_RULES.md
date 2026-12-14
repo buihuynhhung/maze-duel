@@ -14,6 +14,7 @@
 - Tạo phòng bằng tên hiển thị và độ khó. Người thứ hai vào bằng mã sáu ký tự hoặc liên kết mời. Mỗi phòng giữ hai ghế.
 - Cả hai chọn **Sẵn sàng**. Server đếm ngược 3 giây rồi cho di chuyển. Mỗi người lấy chìa khóa cùng màu của ghế mình. Cơ chế về đích và các tiêu chí hết giờ áp dụng cho cả hai.
 - Lần mất kết nối đầu tiên của mỗi ghế trong ván tạm dừng tối đa 30 giây. Khi cả hai quay lại, server đếm ngược 3 giây và tiếp tục từ vị trí, chìa khóa và thời gian đã lưu. Những lần mất kết nối sau của cùng ghế giữ người đó đứng yên trong khi ván tiếp tục.
+- Phòng giao hữu tự đóng sau 15 phút nếu không có ván đang chạy và không ai thao tác trong phòng.
 - Hết hạn trong thời gian tạm dừng hoặc chủ động rời phòng giữa ván sẽ hủy ván. Kết quả giao hữu do server tính. Sau kết quả, cả hai có thể sẵn sàng chơi lại với bản đồ mới và vị trí xuất phát đổi bên.
 
 ## Phase 3 · Vật phẩm, cửa và tầm nhìn

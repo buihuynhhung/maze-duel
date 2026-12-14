@@ -24,6 +24,7 @@ const errors: Record<CommandError, string> = {
   'sign-in': 'Bạn cần đăng nhập để vào trận chính thức.',
   forbidden: 'Tài khoản này không được xếp vào trận.',
   scheduled: 'Chưa đến giờ thi đấu.',
+  quota: 'Mạng của bạn đang giữ quá nhiều phòng giao hữu. Hãy rời bớt phòng cũ rồi thử lại.',
 }
 const noResponse = 'Máy chủ chưa phản hồi. Hãy thử lại khi kết nối ổn định.'
 
@@ -204,10 +205,11 @@ export function useFriendly(requestedCode: string, matchId?: string) {
       forget(false)
       setError('Phiên này đã được mở trong một tab khác.')
     })
-    channel.on('room:closed', () => {
-      replaced = true
-      forget(false)
-      setError('Sơ đồ đã thay đổi. Hãy trở lại danh sách trận đấu.')
+    channel.on('room:closed', (reason) => {
+      replaced = matchId !== undefined
+      forget(matchId === undefined)
+      setError(reason === 'idle' ? 'Phòng đã đóng vì không có hoạt động trong 15 phút. Hãy tạo phòng mới.' :
+        'Sơ đồ đã thay đổi. Hãy trở lại danh sách trận đấu.')
     })
     const pageHidden = () => channel.disconnect()
     const pageShown = (event: PageTransitionEvent) => {
