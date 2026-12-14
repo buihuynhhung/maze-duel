@@ -9,6 +9,7 @@ import type {
   TournamentStatus, TournamentSummary, TournamentView,
 } from '@maze-duel/core'
 import { transaction } from './database'
+import { encodeReplay } from './replays'
 import type { ReplayArchive } from './replays'
 
 type EventRow = Omit<TournamentSettings, 'formats' | 'maxDraws'> & {
@@ -291,7 +292,9 @@ export class TournamentStore {
    * An official game whose reconnection window ran out is not replayed automatically.
    * The match waits for an organizer, who may restart the game or award the match.
    */
-  flagDisconnect(id: string, number: number, absent: readonly Side[], now: number, replay?: ReplayArchive): Series {
+  flagDisconnect(
+    id: string, number: number, absent: readonly Side[], now: number, replay?: ReplayArchive, replayId = replay?.view.id ?? null,
+  ): Series {
     return transaction(this.db, () => {
       const match = this.match(id)
       if (match.status === 'review' && match.review_reason === 'disconnect' && number === match.games + 1) return series(match)
@@ -304,7 +307,7 @@ export class TournamentStore {
       const names = absent.map((side) => side === 'blue' ? 'xanh' : 'cam').join(' và ')
       this.audit({ tournamentId: match.tournament_id, matchId: id, time: now, action: 'reconnect-timeout',
         reason: `Ván ${number}: ghế ${names || 'không xác định'} không kết nối lại trước hạn`,
-        before: { match }, after: { match: after, game: { number, absent }, replayId: replay?.view.id ?? null } })
+        before: { match }, after: { match: after, game: { number, absent }, replayId } })
       return series(after)
     })
   }
@@ -363,11 +366,22 @@ export class TournamentStore {
       ...JSON.parse(gunzipSync(found.trace as Uint8Array).toString('utf8')) }
   }
 
+  /** Compresses and stores a replay in one synchronous step. The game loop uses ReplayWriter instead. */
   saveReplay(record: ReplayArchive) {
-    const { view, trace } = record
+    const encoded = encodeReplay(record)
+    this.insertReplay(record.view, gzipSync(encoded.payload), gzipSync(encoded.trace))
+  }
+
+  /**
+   * Stores an already compressed replay. A finished game whose result was voided before the replay
+   * reached the database is stored as voided, as if it had been saved together with the result.
+   */
+  insertReplay(view: ReplayArchive['view'], payload: Uint8Array, trace: Uint8Array) {
+    const voided = view.status === 'finished' &&
+      !this.db.prepare('SELECT 1 FROM game_rounds WHERE match_id=? AND number=?').get(view.matchId, view.roundNumber)
     this.db.prepare(`INSERT INTO replays(id,match_id,round_number,started_at,duration,status,payload,trace)
       VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING`).run(view.id, view.matchId, view.roundNumber,
-      view.startedAt, view.duration, view.status, gzipSync(JSON.stringify(view)), gzipSync(JSON.stringify(trace)))
+      view.startedAt, view.duration, voided ? 'voided' : view.status, payload, trace)
   }
 
   private audit(input: AuditInput) {

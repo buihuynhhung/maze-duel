@@ -7,6 +7,9 @@ services:
       MAZE_DB_PATH: ${MAZE_DB_PATH:-/var/lib/maze-duel/maze-duel.sqlite}
       MAZE_PUBLIC_ORIGIN: https://${MAZE_SITE:-localhost}
       MAZE_TRUST_LOCAL_PROXY: "1"
+      MAZE_MAX_ROOMS: ${MAZE_MAX_ROOMS:-150}
+      MAZE_ROOMS_PER_ADDRESS: ${MAZE_ROOMS_PER_ADDRESS:-30}
+      MAZE_CONNECTIONS_PER_ADDRESS: ${MAZE_CONNECTIONS_PER_ADDRESS:-120}
     volumes:
       - maze_data:/var/lib/maze-duel
       - maze_backups:/backups

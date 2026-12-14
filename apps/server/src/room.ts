@@ -35,6 +35,9 @@ function clearInput(member: Member) {
 export class Room {
   readonly members: Record<Side, Member | null> = { blue: null, orange: null }
   revision = 0
+  /** Client address that created a friendly room, used for the per-address room quota. */
+  owner: string | null = null
+  private touchedAt = 0
   private round: Round | null = null
   private number = 0
   private pause: Pause | null = null
@@ -81,6 +84,16 @@ export class Room {
     if (this.round) return this.round.phase
     if (this.official?.series.status === 'complete') return 'ROUND_END'
     return this.allConnected() ? 'READY' : 'WAITING'
+  }
+
+  /** Marks player activity: joining, reconnecting, changing Ready or playing. */
+  touch(now: number) {
+    this.touchedAt = Math.max(this.touchedAt, now)
+  }
+
+  /** How long the room has gone without a game running or a player acting in it. */
+  idleFor(now: number) {
+    return this.active() || this.touchedAt === 0 ? 0 : Math.max(0, now - this.touchedAt)
   }
 
   get empty() {
@@ -143,6 +156,7 @@ export class Room {
     )) return null
 
     const previousSocket = member.socketId
+    this.touch(now)
     member.connected = true
     member.socketId = socketId
     if (previousSocket !== socketId) {
@@ -170,6 +184,7 @@ export class Room {
   setReady(side: Side, ready: boolean, now = Date.now()) {
     const member = this.members[side]
     if (!member?.connected || !this.canReady(now)) return false
+    this.touch(now)
     member.ready = ready
     if (sides.every((candidate) => this.members[candidate]?.ready)) {
       const { maze, layout } = generateTacticalMaze(this.difficulty, randomInt(2 ** 32))
@@ -341,6 +356,7 @@ export class Room {
 
   advance(now: number) {
     let changed = false
+    if (this.touchedAt === 0 || this.active()) this.touch(now)
     if (!this.active()) {
       for (const side of sides) {
         const member = this.members[side]

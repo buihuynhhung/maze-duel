@@ -5,37 +5,66 @@ import express from 'express'
 import { Server } from 'socket.io'
 import type { Socket } from 'socket.io'
 import { z } from 'zod'
-import { directionNames, roomCodePattern, sides, tickMs } from '@maze-duel/core'
-import type { ClientEvents, CommandError, Entry, Reply, ServerEvents, Session } from '@maze-duel/core'
+import { directionNames, friendlyIdleMs, roomCodePattern, sides, tickMs } from '@maze-duel/core'
+import type { ClientEvents, CommandError, Entry, Reply, RoomClosedReason, ServerEvents, Session } from '@maze-duel/core'
 import { Room } from './room'
 import { AccountStore, cookieToken } from './accounts'
 import { openDatabase } from './database'
 import { tournamentApi } from './tournament-api'
 import { TournamentError, TournamentStore } from './tournament-store'
 import { Administration, operationTime as now } from './administration'
-import { firstParty, responseSecurity } from './http-security'
+import { clientAddress, firstParty, responseSecurity, trustLocalProxy } from './http-security'
 import { dueTicks } from './tick-clock'
+import { ReplayWriter } from './replay-writer'
+import { positiveSetting, Tally } from './limits'
 
 const app = express()
 const db = openDatabase()
 const accounts = new AccountStore(db)
 const tournaments = new TournamentStore(db)
+const replays = new ReplayWriter(tournaments)
 app.disable('x-powered-by')
-if (process.env.MAZE_TRUST_LOCAL_PROXY === '1') app.set('trust proxy', 1)
+if (trustLocalProxy) app.set('trust proxy', 1)
 app.use(responseSecurity)
 app.get('/api/health', (_request, response) => response.json({ ok: true }))
 const server = createServer(app)
 server.requestTimeout = 30_000
 server.headersTimeout = 15_000
 
-type SocketData = { code?: string }
+type SocketData = { code?: string; address: string }
+const maxRooms = positiveSetting('MAZE_MAX_ROOMS', 150)
+const roomsPerAddress = positiveSetting('MAZE_ROOMS_PER_ADDRESS', 30)
+const connectionsPerAddress = positiveSetting('MAZE_CONNECTIONS_PER_ADDRESS', 120)
+const connections = new Tally()
+// A seat is reserved when the handshake is allowed, because parallel handshakes would otherwise all pass
+// before any of them counts. It is returned when the transport closes, when the handshake fails, or after
+// a grace period if neither ever happens.
+const reservations = new WeakMap<object, { address: string; timer?: NodeJS.Timeout }>()
+function reserve(request: object, address: string) {
+  connections.add(address)
+  const timer = setTimeout(() => release(request), 10_000)
+  timer.unref()
+  reservations.set(request, { address, timer })
+}
+function release(request: object) {
+  const seat = reservations.get(request)
+  if (!seat) return
+  clearTimeout(seat.timer)
+  reservations.delete(request)
+  connections.remove(seat.address)
+}
 type GameSocket = Socket<ClientEvents, ServerEvents, Record<string, never>, SocketData>
 const io = new Server<ClientEvents, ServerEvents, Record<string, never>, SocketData>(server, {
   maxHttpBufferSize: 2048,
   pingInterval: 5000,
   pingTimeout: 5000,
   allowRequest(request, callback) {
-    callback(null, firstParty(request.headers))
+    // Called for handshakes only, so a refused client backs off instead of reconnecting in a loop.
+    const address = clientAddress(request.headers, request.socket.remoteAddress)
+    if (!firstParty(request.headers)) return callback('origin', false)
+    if (connections.count(address) >= connectionsPerAddress) return callback('limited', false)
+    reserve(request, address)
+    callback(null, true)
   },
 })
 
@@ -93,7 +122,7 @@ function publish(room: Room, options: { layout?: boolean; reliable?: boolean } =
   }
 }
 
-function dropRoom(id: string) {
+function dropRoom(id: string, reason: RoomClosedReason = 'bracket') {
   const room = rooms.get(id)
   if (!room) return
   rooms.delete(id)
@@ -102,7 +131,7 @@ function dropRoom(id: string) {
     const socket = socketId && io.sockets.sockets.get(socketId)
     if (!socket) continue
     socket.data.code = undefined
-    socket.emit('room:closed')
+    socket.emit('room:closed', reason)
     socket.disconnect(true)
   }
 }
@@ -132,7 +161,15 @@ function entry(socket: GameSocket, room: Room, session: Session): Reply<Entry> {
 const failure = (error: CommandError) => ({ ok: false, error } as const)
 let closing = false
 
+io.engine.on('connection', (transport: { request: object; once(event: 'close', listener: () => void): void }) => {
+  const seat = reservations.get(transport.request)
+  if (seat) clearTimeout(seat.timer)
+  transport.once('close', () => release(transport.request))
+})
+io.engine.on('connection_error', (error: { req: object }) => release(error.req))
+
 io.on('connection', (socket) => {
+  socket.data.address = clientAddress(socket.handshake.headers, socket.conn.remoteAddress)
   let budget = 45
   let last = now()
   let entryMode: 'create' | 'join' | undefined
@@ -159,8 +196,12 @@ io.on('connection', (socket) => {
       }
       return reply(entry(socket, previous.room, { code: previous.room.code, token: member.token, side: previous.side }))
     }
-    if (closing || rooms.size >= 150) return reply(failure('busy'))
+    if (closing || rooms.size >= maxRooms) return reply(failure('busy'))
+    const owned = [...rooms.values()].filter((room) => !room.official && room.owner === socket.data.address).length
+    if (owned >= roomsPerAddress) return reply(failure('quota'))
     const room = new Room(uniqueCode(), request.data.difficulty, request.data.mode)
+    room.owner = socket.data.address
+    room.touch(now())
     rooms.set(room.code, room)
     entryMode = 'create'
     reply(entry(socket, room, room.join(request.data.name, socket.id)!))
@@ -182,6 +223,7 @@ io.on('connection', (socket) => {
     if (!room) return reply(failure('missing'))
     const session = room.join(request.data.name, socket.id)
     if (!session) return reply(failure('full'))
+    room.touch(now())
     entryMode = 'join'
     reply(entry(socket, room, session))
   })
@@ -222,7 +264,7 @@ io.on('connection', (socket) => {
       const official = tournaments.room(matchId, account.id, stamp)
       let room = rooms.get(matchId)
       if (!room) {
-        if (closing || rooms.size >= 150) return reply(failure('busy'))
+        if (closing || rooms.size >= maxRooms) return reply(failure('busy'))
         room = new Room(matchId, official.difficulty, official.mode, official)
         rooms.set(matchId, room)
       }
@@ -311,25 +353,30 @@ const describe = (error: unknown) => error instanceof Error ? error.message : St
 
 /**
  * Stores what an official room owes the database: a finished game, a game handed to the organizers
- * after a reconnection timeout, or the replay of a cancelled game. Returns false when SQLite failed
- * and the same work must be retried.
+ * after a reconnection timeout, or the replay of a cancelled game. Results are written at once in a
+ * small transaction; replays go to the ReplayWriter so compression never stalls the game loop.
+ * Returns false when SQLite failed and the same work must be retried.
  */
 function persist(room: Room, stamp: number) {
   const result = room.pendingResult
   if (result) {
+    const archive = room.archive('finished', stamp)
     try {
-      room.updateSeries(tournaments.recordRound(room.code, result.number, result.result, stamp, room.archive('finished', stamp)))
-      room.clearRecording()
+      room.updateSeries(tournaments.recordRound(room.code, result.number, result.result, stamp))
     } catch {
       log('Chưa lưu được kết quả ván chính thức. Máy chủ sẽ thử lại.')
       return false
     }
+    if (archive) replays.enqueue(archive)
+    room.clearRecording()
   }
   const review = room.pendingReview
   if (review) {
+    const archive = room.archive('aborted', stamp)
     try {
-      room.updateSeries(tournaments.flagDisconnect(room.code, review.number, review.absent, stamp, room.archive('aborted', stamp)))
+      room.updateSeries(tournaments.flagDisconnect(room.code, review.number, review.absent, stamp, undefined, archive?.view.id ?? null))
       room.clearReview()
+      if (archive) replays.enqueue(archive)
       room.clearRecording()
     } catch (error) {
       if (!(error instanceof TournamentError)) {
@@ -343,13 +390,8 @@ function persist(room: Room, stamp: number) {
     }
   }
   if (room.phase === 'CANCELLED' && room.hasRecording) {
-    try {
-      tournaments.saveReplay(room.archive('aborted', stamp)!)
-      room.clearRecording()
-    } catch {
-      log('Chưa lưu được bản phát lại của ván đã hủy.')
-      return false
-    }
+    replays.enqueue(room.archive('aborted', stamp)!)
+    room.clearRecording()
   }
   return true
 }
@@ -371,6 +413,10 @@ const loop = setInterval(() => {
     for (const [roomCode, room] of rooms) {
       const before = room.phase
       const changed = room.advance(tick)
+      if (!room.official && room.idleFor(tick) >= friendlyIdleMs) {
+        dropRoom(roomCode, 'idle')
+        continue
+      }
       const owed = Boolean(room.pendingResult || room.pendingReview || (room.phase === 'CANCELLED' && room.hasRecording))
       if (owed) {
         if (stamp < (retryAt.get(roomCode) ?? 0)) continue
@@ -401,17 +447,15 @@ function shutdown(signal: string) {
     persist(room, stamp)
     if (!room.hasRecording) continue
     // Keep the record of a game interrupted by the restart for later disputes.
-    try {
-      tournaments.saveReplay(room.archive('aborted', stamp)!)
-      room.clearRecording()
-    } catch (error) { log(describe(error)) }
+    replays.enqueue(room.archive('aborted', stamp)!)
+    room.clearRecording()
   }
   const finish = (code: number) => {
     try { db.close() } catch (error) { log(describe(error)) }
     process.exit(code)
   }
   setTimeout(() => finish(1), 5000).unref()
-  void io.close(() => finish(0))
+  void io.close(() => { void replays.flush().then(() => finish(0)) })
 }
 process.once('SIGTERM', () => shutdown('SIGTERM'))
 process.once('SIGINT', () => shutdown('SIGINT'))

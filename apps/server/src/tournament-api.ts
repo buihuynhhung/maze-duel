@@ -9,7 +9,8 @@ import { TournamentError } from './tournament-store'
 import type { TournamentStore } from './tournament-store'
 import { operationTime } from './administration'
 import type { Administration } from './administration'
-import { firstParty, secureSession } from './http-security'
+import { clientAddress, firstParty, secureSession } from './http-security'
+import { AttemptLimiter, Gate, GateFullError } from './limits'
 
 const registration = z.strictObject({ name: nameSchema, email: emailSchema, password: passwordSchema })
 const login = z.strictObject({ email: emailSchema, password: passwordSchema })
@@ -68,21 +69,25 @@ export function tournamentApi(accounts: AccountStore, store: TournamentStore, op
     return response.json(user)
   }
 
-  const attempts = new Map<string, { count: number; expires: number }>()
-  let pending = 0
-  function limit(request: Request, email: string) {
-    const now = Date.now()
-    const range = 5 * 60 * 1000
-    for (const [key, entry] of attempts) if (entry.expires <= now) attempts.delete(key)
-    const ip = `ip:${request.ip}`
-    const user = `email:${email}`
-    if ((attempts.get(ip)?.count ?? 0) >= 120 || (attempts.get(user)?.count ?? 0) >= 12 || pending >= 4) {
-      throw new TournamentError(429, 'Có nhiều lượt đăng nhập hoặc đăng ký. Hãy thử lại sau.')
-    }
-    for (const key of [ip, user]) {
-      const current = attempts.get(key)
-      if (current) current.count++
-      else attempts.set(key, { count: 1, expires: now + range })
+  // Only failures count, so a busy shared address (a school or office NAT) is not locked out by its own
+  // successful sign-ins, and a lockout on one email does not spill over to other accounts.
+  const minute = 60 * 1000
+  const failedPerAccount = new AttemptLimiter(8, 15 * minute)
+  const failedPerAddress = new AttemptLimiter(60, 15 * minute)
+  const registrations = new AttemptLimiter(100, 60 * minute)
+  // scrypt is CPU-bound: a few run at once and the rest wait their turn instead of being refused.
+  const hashing = new Gate(4, 64)
+  const address = (request: Request) => clientAddress(request.headers, request.socket.remoteAddress)
+  function refuse(response: Response, waitMs: number, message: string): never {
+    response.setHeader('Retry-After', String(Math.max(1, Math.ceil(waitMs / 1000))))
+    throw new TournamentError(429, message)
+  }
+  async function hashed<T>(response: Response, task: () => Promise<T>) {
+    try {
+      return await hashing.run(task)
+    } catch (error) {
+      if (error instanceof GateFullError) refuse(response, 5000, 'Máy chủ đang bận xử lý đăng nhập. Hãy thử lại sau vài giây.')
+      throw error
     }
   }
 
@@ -97,23 +102,28 @@ export function tournamentApi(accounts: AccountStore, store: TournamentStore, op
   api.get('/auth/me', (request, response) => response.json(account(request)))
   api.post('/auth/register', async (request, response) => {
     const form = parse(registration, request.body)
-    limit(request, form.email)
-    pending++
-    try {
-      const user = await accounts.create(form.name, form.email, form.password)
-      if (!user) throw new TournamentError(409, 'Email này đã có tài khoản.')
-      signedIn(request, response, user)
-    } finally { pending-- }
+    const key = address(request)
+    const wait = registrations.retryAfter(key, Date.now())
+    if (wait) refuse(response, wait, 'Địa chỉ mạng này đã tạo nhiều tài khoản. Hãy thử lại sau.')
+    registrations.hit(key, Date.now())
+    const user = await hashed(response, () => accounts.create(form.name, form.email, form.password))
+    if (!user) throw new TournamentError(409, 'Email này đã có tài khoản.')
+    signedIn(request, response, user)
   })
   api.post('/auth/login', async (request, response) => {
     const form = parse(login, request.body)
-    limit(request, form.email)
-    pending++
-    try {
-      const user = await accounts.authenticate(form.email, form.password)
-      if (!user) throw new TournamentError(401, 'Email hoặc mật khẩu chưa đúng.')
-      signedIn(request, response, user)
-    } finally { pending-- }
+    const ip = address(request)
+    const account = `${ip}\n${form.email}`
+    const wait = Math.max(failedPerAccount.retryAfter(account, Date.now()), failedPerAddress.retryAfter(ip, Date.now()))
+    if (wait) refuse(response, wait, 'Đăng nhập sai quá nhiều lần. Hãy thử lại sau.')
+    const user = await hashed(response, () => accounts.authenticate(form.email, form.password))
+    if (!user) {
+      failedPerAccount.hit(account, Date.now())
+      failedPerAddress.hit(ip, Date.now())
+      throw new TournamentError(401, 'Email hoặc mật khẩu chưa đúng.')
+    }
+    failedPerAccount.clear(account)
+    signedIn(request, response, user)
   })
   api.post('/auth/logout', (request, response) => {
     accounts.endSession(cookieToken(request.headers.cookie))

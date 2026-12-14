@@ -66,6 +66,20 @@ unset MAZE_ADMIN_PASSWORD
 
 Compose đặt `MAZE_PUBLIC_ORIGIN` để Express kiểm tra origin HTTPS, cấp cookie Secure và bật CSP/HSTS. `MAZE_TRUST_LOCAL_PROXY=1` dành cho cấu hình một proxy Caddy với backend chỉ truy cập qua mạng riêng. Nếu dùng proxy khác, giữ Host gốc và cấu hình proxy ghi đè thông tin IP chuyển tiếp từ client.
 
+### Giới hạn tài nguyên
+
+Server đếm theo địa chỉ IP của client. Khi `MAZE_TRUST_LOCAL_PROXY=1`, server lấy địa chỉ ở cuối `X-Forwarded-For` do Caddy ghi. Các giới hạn dưới đây đổi được bằng biến môi trường. Giá trị phải là số nguyên dương. Giá trị sai sẽ dùng mặc định.
+
+| Biến | Mặc định | Ý nghĩa |
+| --- | --- | --- |
+| `MAZE_MAX_ROOMS` | 150 | Tổng số phòng giao hữu và phòng chính thức đang mở trong tiến trình. |
+| `MAZE_ROOMS_PER_ADDRESS` | 30 | Số phòng giao hữu một địa chỉ IP được giữ cùng lúc. |
+| `MAZE_CONNECTIONS_PER_ADDRESS` | 120 | Số kết nối Socket.IO đồng thời từ một địa chỉ IP, tính cả khán giả. |
+
+Mức mặc định đủ cho một phòng máy hoặc văn phòng dùng chung một IP NAT. Nếu tổ chức giải tại chỗ với hơn 30 cặp đấu giao hữu sau cùng một IP, tăng `MAZE_ROOMS_PER_ADDRESS`. Phòng giao hữu tự đóng sau 15 phút không có ai thao tác và không có ván đang chạy.
+
+Đăng nhập chỉ đếm lần sai. Một cặp IP và email bị khóa 15 phút sau 8 lần sai. Một IP bị khóa 15 phút sau 60 lần sai với mọi email. Đăng nhập đúng xóa bộ đếm của cặp đó. Mỗi IP tạo tối đa 100 tài khoản mỗi giờ. Tối đa 4 lượt băm mật khẩu chạy cùng lúc. Tối đa 64 lượt khác xếp hàng chờ, các lượt sau nhận 429 kèm `Retry-After`.
+
 ## Sao lưu và khôi phục
 
 Lệnh sao lưu lấy ảnh chụp SQLite nhất quán khi ứng dụng đang chạy WAL. Lệnh kiểm tra toàn vẹn, khóa ngoại và schema trước khi công bố tệp. Khôi phục tạo bản mới, giữ nguyên dữ liệu cũ và thu hồi phiên đăng nhập trong bản khôi phục. Chọn tên đích mới cho mỗi lần chạy.

@@ -27,8 +27,10 @@ export type RoomSnapshot = {
   official?: Series
 }
 
+export const friendlyIdleMs = 15 * 60 * 1000
+export type RoomClosedReason = 'idle' | 'bracket'
 export type CommandError = 'invalid' | 'missing' | 'full' | 'session' | 'already' | 'inactive' | 'limited' | 'busy' |
-  'sign-in' | 'forbidden' | 'scheduled'
+  'sign-in' | 'forbidden' | 'scheduled' | 'quota'
 export type Reply<T = undefined> = { ok: true; value: T } | { ok: false; error: CommandError }
 export type Session = { code: string; token: string; side: Side }
 export type Entry = { session: Session; snapshot: RoomSnapshot }
@@ -50,5 +52,6 @@ export interface ClientEvents {
 export interface ServerEvents {
   'room:snapshot': (snapshot: RoomSnapshot) => void
   'room:replaced': () => void
-  'room:closed': () => void
+  /** `idle`: a friendly room nobody used for a while; `bracket`: an official room whose pairing changed. */
+  'room:closed': (reason: RoomClosedReason) => void
 }

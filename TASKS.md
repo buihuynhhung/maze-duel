@@ -135,3 +135,12 @@
 - [x] Tắt server êm khi nhận SIGTERM hoặc SIGINT.
 - [x] GitHub Actions chạy typecheck, Vitest, build và Playwright Chromium.
 - Vitest đạt 98 ca. Playwright đạt 7 ca trên Linux với Chromium headless.
+
+## Bảo trì · Đợt 2
+
+- [x] Nén và ghi replay chạy ngoài vòng mô phỏng. Khung hình được tuần tự hóa ngay khi ghi. Hàng đợi `ReplayWriter` gzip bất đồng bộ, thử lại 3 lần, và được xả hết trước khi tắt server. Phần việc trong tick khi kết thúc ván giảm từ khoảng 16 ms xuống khoảng 0,05 ms với ván 90 giây.
+- [x] Kết quả bị hủy trước khi replay kịp ghi thì replay được lưu với trạng thái `voided`.
+- [x] Phòng giao hữu: hạn mức phòng theo IP, tổng số phòng cấu hình được, tự đóng sau 15 phút không hoạt động và báo lý do cho client.
+- [x] Giới hạn kết nối Socket.IO theo IP ngay ở bước handshake, nên client bị từ chối sẽ lùi lại thay vì kết nối lại liên tục.
+- [x] Giới hạn đăng nhập chỉ đếm lần sai theo cặp IP và email, có trần theo IP. Băm mật khẩu đi qua hàng đợi thay vì từ chối khi có hơn 4 lượt cùng lúc. Phản hồi 429 có `Retry-After`.
+- Vitest đạt 110 ca, gồm kiểm thử API đăng nhập qua HTTP thật. Playwright đạt 7 ca. Thử tải đạt: 0 lần mất kết nối, khoảng cách snapshot p95 51,3 ms.

@@ -119,3 +119,20 @@ describe('phòng giao hữu do máy chủ điều hành', () => {
     expect(room.snapshot(go, false, 'orange').round?.events).toEqual([])
   })
 })
+
+describe('thời gian nhàn rỗi của phòng giao hữu', () => {
+  it('tính từ lần cuối người chơi thao tác, không tính lúc đang thi đấu', () => {
+    const room = new Room('MZ3A7D', 'easy')
+    expect(room.idleFor(start)).toBe(0)
+    room.touch(start)
+    room.join('Mai', 'a')
+    expect(room.idleFor(start + 60_000)).toBe(60_000)
+    room.join('An', 'b')
+    room.setReady('blue', true, start + 60_000)
+    expect(room.idleFor(start + 90_000)).toBe(30_000)
+    room.setReady('orange', true, start + 90_000)
+    const begin = start + 90_000
+    for (let at = begin + tickMs; at <= begin + countdownTicks * tickMs + 600_000; at += 1000) room.advance(at)
+    expect(room.idleFor(begin + countdownTicks * tickMs + 600_000)).toBe(0)
+  })
+})
