@@ -10,6 +10,10 @@ const labels: Record<AdminAction['kind'], string> = {
   pause: 'Tạm dừng', resume: 'Tiếp tục', restart: 'Đấu lại ván', extend: 'Mở thêm ván phụ',
   award: 'Chốt người thắng', void: 'Hủy kết quả mới nhất',
 }
+const recordLabels: Record<string, string> = {
+  'round-result': 'Kết quả ván', draw: 'Bốc thăm', settings: 'Cấu hình', registration: 'Duyệt đăng ký',
+  schedule: 'Xếp lịch', 'reconnect-timeout': 'Hết hạn kết nối lại',
+}
 const itemNames = { radar: 'Radar', speed: 'Tăng tốc', trap: 'Bẫy', shield: 'Khiên' } as const
 const parameters = [
   ['visionRadius', 'Bán kính tầm nhìn (ô)', 1, 8, 1],
@@ -233,7 +237,7 @@ export function OperationsScreen({ id }: { id: string }) {
           <h2>Nhật ký audit</h2>
           {!logs.length && <p className="room-caption">Chưa có thao tác được ghi.</p>}
           {logs.map((log) => <details key={log.id} className="audit-row">
-            <summary><strong>{labels[log.action as AdminAction['kind']] ?? (log.action === 'round-result' ? 'Kết quả ván' : log.action === 'draw' ? 'Bốc thăm' : 'Cấu hình')}</strong>
+            <summary><strong>{labels[log.action as AdminAction['kind']] ?? recordLabels[log.action] ?? log.action}</strong>
               <span>{time.format(log.at)} · {log.actor?.name ?? 'Máy chủ'}</span></summary>
             <p>{log.reason}</p>
             <div className="audit-data"><div><strong>Trước</strong><pre>{JSON.stringify(log.before, null, 2)}</pre></div>

@@ -158,3 +158,40 @@ describe('loại trực tiếp, ghế được duyệt và kết quả', () => {
     }
   })
 })
+
+describe('audit của ban tổ chức trước giờ thi đấu', () => {
+  it('ghi duyệt hoặc từ chối đăng ký và xếp lịch, bỏ qua thao tác không đổi gì', () => {
+    const db = openDatabase(':memory:')
+    try {
+      const store = new TournamentStore(db)
+      const id = store.create(config(), now)
+      store.db.prepare("INSERT INTO users VALUES ('admin','admin@maze.test','Ban tổ chức','testing','organizer')").run()
+      store.db.prepare("INSERT INTO users VALUES ('p1','p1@maze.test','Mai','testing','player')").run()
+      store.db.prepare("INSERT INTO users VALUES ('p2','p2@maze.test','An','testing','player')").run()
+      store.register(id, 'p1')
+      store.register(id, 'p2')
+      store.decide(id, 'p1', 'approved', 1, 'admin', now + 1)
+      store.decide(id, 'p1', 'approved', 1, 'admin', now + 2)
+      store.decide(id, 'p2', 'rejected', 4, 'admin', now + 3)
+      store.decide(id, 'p2', 'approved', null, 'admin', now + 4)
+      store.draw(id, false, 'admin', now + 5)
+      const match = store.detail(id, null, now).matches.find((entry) => entry.status === 'ready')!
+      store.schedule(match.matchId, now + 60_000, 'admin', now + 6)
+      store.schedule(match.matchId, now + 60_000, 'admin', now + 7)
+      store.schedule(match.matchId, null, 'admin', now + 8)
+      const logs = store.auditPage(id, null).reverse()
+      expect(logs.map((log) => [log.action, log.at, log.reason])).toEqual([
+        ['registration', now + 1, 'Duyệt đăng ký của Mai'],
+        ['registration', now + 3, 'Từ chối đăng ký của An'],
+        ['registration', now + 4, 'Duyệt đăng ký của An'],
+        ['draw', now + 5, 'Bốc thăm và phân suất miễn đấu'],
+        ['schedule', now + 6, 'Đặt giờ thi đấu'],
+        ['schedule', now + 8, 'Bỏ giờ thi đấu'],
+      ])
+      expect(logs[0]).toMatchObject({ actor: { name: 'Ban tổ chức' }, before: { userId: 'p1', status: 'pending', seed: null },
+        after: { userId: 'p1', status: 'approved', seed: 1 } })
+      expect(logs[1].after).toEqual({ userId: 'p2', status: 'rejected', seed: null })
+      expect(logs[4]).toMatchObject({ matchId: match.matchId, before: { scheduledAt: null }, after: { scheduledAt: now + 60_000 } })
+    } finally { db.close() }
+  })
+})

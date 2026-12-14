@@ -137,9 +137,11 @@ export class TournamentStore {
     })
   }
 
-  decide(id: string, userId: string, status: Exclude<RegistrationStatus, 'pending'>, seed: number | null) {
+  decide(id: string, userId: string, status: Exclude<RegistrationStatus, 'pending'>, seed: number | null,
+    actor?: string, time = Date.now()) {
     transaction(this.db, () => {
       if (this.event(id).status !== 'open') throw locked()
+      const previous = this.roster(id).find((player) => player.id === userId)
       if (status === 'approved') {
         const others = this.db.prepare(`SELECT count(*) AS n FROM registrations
           WHERE tournament_id=? AND status='approved' AND user_id<>?`).get(id, userId)
@@ -151,7 +153,13 @@ export class TournamentStore {
       }
       const result = this.db.prepare('UPDATE registrations SET status=?, seed=? WHERE tournament_id=? AND user_id=?')
         .run(status, status === 'approved' ? seed : null, id, userId)
-      if (!result.changes) throw new TournamentError(404, 'Không tìm thấy đăng ký.')
+      if (!result.changes || !previous) throw new TournamentError(404, 'Không tìm thấy đăng ký.')
+      const next = { status, seed: status === 'approved' ? seed : null }
+      if (actor && (previous.status !== next.status || previous.seed !== next.seed)) {
+        this.audit({ tournamentId: id, actor, time, action: 'registration',
+          reason: `${status === 'approved' ? 'Duyệt' : 'Từ chối'} đăng ký của ${previous.name}`,
+          before: { userId, status: previous.status, seed: previous.seed }, after: { userId, ...next } })
+      }
     })
   }
 
@@ -190,12 +198,19 @@ export class TournamentStore {
     })
   }
 
-  schedule(id: string, when: number | null) {
-    const match = this.match(id)
-    if (match.status !== 'pending' && match.status !== 'ready') {
-      throw new TournamentError(409, 'Chỉ có thể đổi lịch trước khi trận bắt đầu.')
-    }
-    this.db.prepare('UPDATE matches SET scheduled_at=? WHERE id=?').run(when, id)
+  schedule(id: string, when: number | null, actor?: string, time = Date.now()) {
+    transaction(this.db, () => {
+      const match = this.match(id)
+      if (match.status !== 'pending' && match.status !== 'ready') {
+        throw new TournamentError(409, 'Chỉ có thể đổi lịch trước khi trận bắt đầu.')
+      }
+      this.db.prepare('UPDATE matches SET scheduled_at=? WHERE id=?').run(when, id)
+      if (actor && match.scheduled_at !== when) {
+        this.audit({ tournamentId: match.tournament_id, matchId: id, actor, time, action: 'schedule',
+          reason: when === null ? 'Bỏ giờ thi đấu' : 'Đặt giờ thi đấu',
+          before: { scheduledAt: match.scheduled_at }, after: { scheduledAt: when } })
+      }
+    })
   }
 
   room(id: string, accountId: string, now: number): OfficialRoom {

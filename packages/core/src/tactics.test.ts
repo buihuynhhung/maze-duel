@@ -71,6 +71,38 @@ describe('vật phẩm và cửa chiến thuật', () => {
     expect(movementRate(second.tactics, 'blue', second.tick + 60)).toBe(1)
   })
 
+  it('mọi thay đổi tốc độ áp dụng ngay cho bước đang đi, cả lúc bắt đầu lẫn lúc hết', () => {
+    const step = directionNames.find((direction) => walkable(maze, neighbor(maze.starts.blue, direction)))!
+    const walking = advanceRound(holding(game(), 'blue', ['speed', null]), { blue: step })
+    expect(walking.players.blue.nextMoveTick - walking.tick).toBe(moveTicks)
+    const boosted = use(walking, 'blue')
+    expect(boosted.players.blue.nextMoveTick - boosted.tick).toBeCloseTo((moveTicks - 1) / 1.4)
+    const expiry = boosted.tactics!.players.blue.effects.speed
+    const before = { ...boosted, tick: expiry - 1, players: { ...boosted.players, blue: { ...boosted.players.blue, nextMoveTick: expiry + 2 } } }
+    const ended = advanceRound(before)
+    expect(ended.tick).toBe(expiry)
+    expect(ended.players.blue.nextMoveTick - ended.tick).toBeCloseTo(2 * 1.4)
+  })
+
+  it('hai người cùng bước vào một vật phẩm trong một tick: bản sao thuộc nửa bản đồ của ai thì người đó nhặt', () => {
+    for (const item of layout.pickups) {
+      const entries = directionNames.map((direction) => neighbor(item.position, direction)).filter((p) => walkable(maze, p))
+      if (entries.length < 2) continue
+      let round = at(at(game(), 'blue', entries[0]), 'orange', entries[1])
+      round = advanceRound(round, { blue: directionTo(entries[0], item.position), orange: directionTo(entries[1], item.position) })
+      const home: Side = item.id % 2 === 0 ? 'blue' : 'orange'
+      const away: Side = home === 'blue' ? 'orange' : 'blue'
+      expect(round.tactics!.players[home].slots[0]).toBe(item.kind)
+      expect(round.tactics!.players[away].slots).toEqual([null, null])
+      expect(round.tactics!.pickups.some((entry) => entry.id === item.id)).toBe(false)
+      const full = advanceRound(holding(holding(at(at(game(), 'blue', entries[0]), 'orange', entries[1]), home, ['radar', 'radar']), away, [null, null]),
+        { blue: directionTo(entries[0], item.position), orange: directionTo(entries[1], item.position) })
+      expect(full.tactics!.players[away].slots[0]).toBe(item.kind)
+      return
+    }
+    throw new Error('Không có vật phẩm nào có hai lối vào trong bản đồ thử.')
+  })
+
   it('bẫy không đặt trên mục tiêu, hết hạn sau 15 giây và làm chậm đối thủ', () => {
     let round = holding(game(), 'blue', ['trap', null])
     for (const position of [maze.starts.blue, maze.starts.orange, maze.keys.orange[0], maze.exit]) {

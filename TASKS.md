@@ -144,3 +144,14 @@
 - [x] Giới hạn kết nối Socket.IO theo IP ngay ở bước handshake, nên client bị từ chối sẽ lùi lại thay vì kết nối lại liên tục.
 - [x] Giới hạn đăng nhập chỉ đếm lần sai theo cặp IP và email, có trần theo IP. Băm mật khẩu đi qua hàng đợi thay vì từ chối khi có hơn 4 lượt cùng lúc. Phản hồi 429 có `Retry-After`.
 - Vitest đạt 110 ca, gồm kiểm thử API đăng nhập qua HTTP thật. Playwright đạt 7 ca. Thử tải đạt: 0 lần mất kết nối, khoảng cách snapshot p95 51,3 ms.
+
+## Bảo trì · Đợt 3
+
+- [x] Hai người cùng bước vào một vật phẩm trong một nhịp: bản sao thuộc về người ở nửa bản đồ của nó. Trước đây không ai nhặt được và vật phẩm nằm lại.
+- [x] Mọi thay đổi tốc độ (bắt đầu hoặc hết tăng tốc, trúng bẫy, hết làm chậm) tính lại bước đang đi ngay lập tức. Trước đây chỉ bẫy được tính lại.
+- [x] Client nội suy theo thời gian thực của bước gần nhất thay vì cố định 123 ms, nên nhân vật không giật khi tăng tốc hoặc bị chậm.
+- [x] Bot luyện tập trong Sương mù chỉ dùng ô đã thấy, đi khám phá khi chưa thấy chìa khóa.
+- [x] Trang chủ, meta description và header nhắc giao hữu và giải đấu. Header có nút Tài khoản. Luật chơi bỏ tiêu đề theo Phase.
+- [x] Audit cho duyệt hoặc từ chối đăng ký và xếp lịch. Nhật ký hiển thị đúng nhãn cho hết hạn kết nối lại.
+- Đã kiểm tra lại và không sửa: dự đoán chuyển động trong Sương mù không thể đi xuyên cổng đang khóa, vì ô kề luôn nằm trong tầm nhìn nên vị trí cổng luôn được gửi khi cần.
+- Vitest đạt 116 ca. Playwright đạt 7 ca.
