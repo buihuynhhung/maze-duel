@@ -70,6 +70,15 @@ docker compose exec -e MAZE_ADMIN_PASSWORD app node --import tsx apps/server/src
 unset MAZE_ADMIN_PASSWORD
 ```
 
+Đặt lại mật khẩu bị quên của một tài khoản theo cùng cách:
+
+```bash
+read -rs -p 'Mật khẩu mới: ' MAZE_NEW_PASSWORD
+export MAZE_NEW_PASSWORD
+docker compose exec -e MAZE_NEW_PASSWORD app node --import tsx apps/server/src/reset-password.ts player@example.com
+unset MAZE_NEW_PASSWORD
+```
+
 Compose đặt `MAZE_PUBLIC_ORIGIN` để Express kiểm tra origin HTTPS, cấp cookie Secure và bật CSP/HSTS. `MAZE_TRUST_LOCAL_PROXY=1` dành cho cấu hình một proxy Caddy với backend chỉ truy cập qua mạng riêng. Nếu dùng proxy khác, giữ Host gốc và cấu hình proxy ghi đè thông tin IP chuyển tiếp từ client.
 
 ### Giới hạn tài nguyên
