@@ -126,3 +126,12 @@
 
 - [x] Sao lưu khi SQLite còn chạy WAL, tải tệp ra ngoài volume, nhập lại và khởi động app từ tệp phục hồi. Kiểm tra phiên cũ mất hiệu lực, đăng nhập lại được, dữ liệu ở thời điểm sao lưu còn đủ và có thể quay lại dữ liệu gốc.
 - [x] Kiểm tra tự động xác nhận kết quả chính thức, audit và replay còn sau phục hồi. Lệnh từ chối ghi đè và từ chối tệp SQLite sai schema.
+
+## Bảo trì · Đợt 1
+
+- [x] Trận chính thức hết hạn kết nối lại chuyển sang **Chờ xử lý** (`review_reason = disconnect`), có audit `reconnect-timeout` và replay `aborted`. Ban tổ chức cho đấu lại hoặc xử thắng. Người chơi không thể tự Ready lại.
+- [x] Giới hạn vòng mô phỏng chạy dồn tối đa 5 nhịp sau khi tiến trình bị treo.
+- [x] Bộ nhớ đệm phiên đăng nhập cho socket, bỏ truy vấn SQLite theo từng tick và input.
+- [x] Tắt server êm khi nhận SIGTERM hoặc SIGINT.
+- [x] GitHub Actions chạy typecheck, Vitest, build và Playwright Chromium.
+- Vitest đạt 98 ca. Playwright đạt 7 ca trên Linux với Chromium headless.

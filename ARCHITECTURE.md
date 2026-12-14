@@ -42,7 +42,7 @@ SQLite dùng WAL, khóa ngoại và migration theo `PRAGMA user_version`. Tài k
 
 Bốc thăm tạo sơ đồ có số ghế là lũy thừa của hai. Các ghế thiếu tạo suất miễn đấu và điền ngay người tiếp theo trong cùng giao dịch tạo sơ đồ. Phòng chính thức được mở theo định danh trận khi người đã duyệt vào phòng. Socket.IO đọc phiên tài khoản và đối chiếu ghế. Trình duyệt gửi Ready và input, còn máy chủ giao tiếp trực tiếp với kho kết quả khi mô phỏng trả kết quả ván.
 
-Một giao dịch ghi ván theo khóa `(match_id, number)`, cập nhật điểm BO, điền người thắng vào vòng kế tiếp và đưa người thua bán kết vào trận tranh hạng ba. Gửi lại cùng kết quả sử dụng dữ liệu đã ghi. Nếu hết giới hạn hòa, trạng thái chờ xử lý giữ nguyên sơ đồ. Khi khởi động lại tiến trình, những ván đã ghi được giữ và ván đang dở bắt đầu lại khi cả hai sẵn sàng. Top 3 công bố sau chung kết và trận tranh hạng ba nếu có.
+Một giao dịch ghi ván theo khóa `(match_id, number)`, cập nhật điểm BO, điền người thắng vào vòng kế tiếp và đưa người thua bán kết vào trận tranh hạng ba. Gửi lại cùng kết quả sử dụng dữ liệu đã ghi. Nếu hết giới hạn hòa, trạng thái chờ xử lý giữ nguyên sơ đồ. Khi khởi động lại tiến trình, những ván đã ghi được giữ và ván đang dở bắt đầu lại khi cả hai sẵn sàng. Khi ván chính thức hết hạn kết nối lại, phòng giữ yêu cầu chờ xử lý cho tới khi vòng mô phỏng ghi được. Migration 003 thêm `matches.review_reason` (`draws` hoặc `disconnect`) để phân biệt hai loại chờ xử lý. Thao tác `restart` mở lại trận `disconnect` kể cả khi phòng đã bị dọn khỏi bộ nhớ, còn `extend` chỉ áp dụng cho `draws`. Top 3 công bố sau chung kết và trận tranh hạng ba nếu có.
 
 ## Phase 5 · Điều hành, khán giả và replay
 
@@ -55,6 +55,8 @@ Lõi mô phỏng đưa các khung hình và input đã áp dụng theo tick vào
 CSV kết quả được tải bằng tài khoản ban tổ chức. Tệp UTF-8 có BOM, gồm trận, tỷ số, lịch UTC và các hạng đã công bố. Giá trị bắt đầu như công thức bảng tính được ghi dưới dạng văn bản.
 
 ## Phase 6 · Vận hành
+
+Vòng mô phỏng chạy tối đa 5 nhịp mỗi lần gọi. Sau khi tiến trình bị treo, các nhịp cũ nhất bị bỏ thay vì chạy dồn, và server ghi cảnh báo. Socket dùng bộ nhớ đệm phiên đăng nhập 10 giây thay cho một truy vấn SQLite mỗi tick. Đăng xuất trong cùng tiến trình xóa bộ nhớ đệm ngay. Khi nhận SIGTERM hoặc SIGINT, server ghi các kết quả còn chờ, lưu replay của ván đang dở với trạng thái `aborted`, đóng Socket.IO rồi đóng SQLite.
 
 Caddy kết thúc TLS, chuyển tiếp WebSocket và giữ dữ liệu chứng chỉ trong volume riêng. Express chạy dưới tài khoản `node`, kiểm tra origin đã cấu hình và nhận IP client qua đúng một proxy. SQLite, bản sao lưu và chứng chỉ có các volume riêng.
 

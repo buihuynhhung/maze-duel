@@ -16,6 +16,8 @@ export type RegistrationStatus = 'pending' | 'approved' | 'rejected'
 export type Registration = PlayerRef & { email: string; status: RegistrationStatus; seed: number | null }
 export type TournamentStatus = 'open' | 'running' | 'complete'
 export type MatchStatus = 'pending' | 'ready' | 'active' | 'complete' | 'bye' | 'review'
+/** Why a match waits for the organizers: the draw limit or a player who did not reconnect in time. */
+export type ReviewReason = 'draws' | 'disconnect'
 export type TournamentSettings = {
   title: string; difficulty: Difficulty; mode: ViewMode; formats: Record<Stage, BestOf>; maxDraws: number
 }
@@ -31,6 +33,7 @@ export type Series = {
   draws: number
   nextGameAt: number | null
   winner: Side | null
+  review: ReviewReason | null
 }
 export type MatchView = Series & {
   stage: Stage

@@ -194,13 +194,14 @@ function OnlineResult({ room, side }: { room: RoomSnapshot; side: Side }) {
   const winner = completed ? official.winner : result?.winner
   const winnerName = winner && room.seats[winner]?.name
   if (room.phase !== 'CANCELLED' && !result && !completed) return null
-  const title = room.phase === 'CANCELLED' ? 'Ván đã hủy' : official?.status === 'review' ? 'Trận chờ xử lý' :
+  const review = official?.status === 'review' ? official.review ?? 'draws' : null
+  const title = review ? 'Trận chờ xử lý' : room.phase === 'CANCELLED' ? 'Ván đã hủy' :
     completed ? winner === side ? 'Bạn thắng trận!' : `${winnerName ?? 'Đối thủ'} thắng trận!` :
       !winner ? 'Ván hòa' : winner === side ? official ? 'Bạn thắng ván!' : 'Bạn chiến thắng!' :
         `${winnerName ?? 'Đối thủ'} ${official ? 'thắng ván' : 'chiến thắng'}!`
-  const message = room.phase === 'CANCELLED' ? room.cancelled === 'left' ?
-    'Một người đã rời phòng.' : 'Hết thời gian chờ kết nối lại.' :
-      official?.status === 'review' ? 'Đã chạm giới hạn ván hòa.' : result && vi.reasons[result.reason]
+  const message = review === 'disconnect' ? 'Hết thời gian chờ kết nối lại. Ban tổ chức sẽ quyết định kết quả.' :
+    review === 'draws' ? 'Đã chạm giới hạn ván hòa.' : room.phase === 'CANCELLED' ? room.cancelled === 'left' ?
+      'Một người đã rời phòng.' : 'Hết thời gian chờ kết nối lại.' : result && vi.reasons[result.reason]
   return (
     <div className="result-overlay">
       {result?.winner === side && <div className="confetti" aria-hidden="true">{Array.from({ length: 16 }, (_, i) => <i key={i} style={{ '--piece': i } as React.CSSProperties} />)}</div>}

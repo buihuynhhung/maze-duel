@@ -66,6 +66,7 @@ export class Administration {
 
   control(matchId: string, actor: Account, event: AdminRequest, time: number) {
     const room = this.rooms.get(matchId)
+    const disconnected = this.store.series(matchId).review === 'disconnect'
     const before = room?.operationState() ?? null
     const running = before?.phase === 'PLAYING' || before?.phase === 'COUNTDOWN' || before?.phase === 'RECONNECTING' || before?.phase === 'PAUSED'
     const targets: Partial<Record<AdminRequest['kind'], RoomPhase>> = {
@@ -82,12 +83,12 @@ export class Administration {
       before, after,
       replay,
       validate() {
-        if (room?.pendingResult) fail('Máy chủ đang ghi kết quả ván. Hãy thử lại sau.')
+        if (room?.pendingResult || room?.pendingReview) fail('Máy chủ đang ghi kết quả ván. Hãy thử lại sau.')
         if (event.kind === 'pause' && (!running || before?.phase === 'PAUSED')) fail('Chỉ tạm dừng khi ván đang diễn ra.')
         if (event.kind === 'resume' && (before?.phase !== 'PAUSED' || !before.connected.blue || !before.connected.orange)) {
           fail('Cần ván đang tạm dừng và cả hai người đã kết nối lại.')
         }
-        if (event.kind === 'restart' && (!before?.hasRound || (!running && before.phase !== 'CANCELLED'))) {
+        if (event.kind === 'restart' && !disconnected && (!before?.hasRound || (!running && before.phase !== 'CANCELLED'))) {
           fail('Chỉ đấu lại ván đang diễn ra hoặc đã hủy do sự cố.')
         }
         if (event.kind === 'void' && running) fail('Cần kết thúc hoặc hủy ván đang diễn ra trước khi sửa kết quả đã ghi.')

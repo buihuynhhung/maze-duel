@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { breakMs, buildBracket, defaultSeconds, defaultSpectatorDelay, tacticalDefaults, winTarget } from '@maze-duel/core'
 import type {
   Account, AdminRequest, AuditRecord, Award, BestOf, EventOperations, MatchStatus, MatchView, OfficialRoom, PlayerRef,
-  Registration, RegistrationStatus, ReplaySummary, ReplayView, RoundResult, Series, Side, Stage, TournamentSettings,
+  Registration, RegistrationStatus, ReplaySummary, ReplayView, ReviewReason, RoundResult, Series, Side, Stage, TournamentSettings,
   TournamentStatus, TournamentSummary, TournamentView,
 } from '@maze-duel/core'
 import { transaction } from './database'
@@ -18,7 +18,7 @@ type MatchRow = {
   id: string; tournament_id: string; stage: Stage; round: number; number: number; best_of: BestOf;
   blue_id: string | null; orange_id: string | null; winner_id: string | null; status: MatchStatus;
   blue_wins: number; orange_wins: number; draws: number; games: number; scheduled_at: number | null; next_game_at: number | null;
-  extra_draws: number; decision: 'absence' | 'technical' | 'draw' | null;
+  extra_draws: number; decision: 'absence' | 'technical' | 'draw' | null; review_reason: ReviewReason | null;
 }
 
 export class TournamentError extends Error {
@@ -43,6 +43,7 @@ function series(match: MatchRow): Series {
     score: { blue: match.blue_wins, orange: match.orange_wins },
     games: match.games, draws: match.draws, nextGameAt: match.next_game_at,
     winner: match.winner_id ? match.winner_id === match.blue_id ? 'blue' : 'orange' : null,
+    review: match.status === 'review' ? match.review_reason ?? 'draws' : null,
   }
 }
 
@@ -59,6 +60,10 @@ export class TournamentStore {
     if (!row) throw missing()
     return row
   }
+  series(id: string): Series {
+    return series(this.match(id))
+  }
+
   private matches(id: string) {
     return this.db.prepare('SELECT * FROM matches WHERE tournament_id=? ORDER BY round, number').all(id) as MatchRow[]
   }
@@ -267,8 +272,9 @@ export class TournamentStore {
       const before = { match, downstream: this.feeds(match).map(({ target }) => target) }
       this.db.prepare('INSERT INTO game_rounds(match_id,number,winner,reason,finished_at) VALUES (?,?,?,?,?)')
         .run(id, number, result.winner, result.reason, now)
-      this.db.prepare(`UPDATE matches SET blue_wins=?,orange_wins=?,draws=?,games=?,winner_id=?,status=?,next_game_at=? WHERE id=?`)
-        .run(blue, orange, draws, number, winner, status, status === 'active' ? now + breakMs : null, id)
+      this.db.prepare(`UPDATE matches SET blue_wins=?,orange_wins=?,draws=?,games=?,winner_id=?,status=?,next_game_at=?,review_reason=?
+        WHERE id=?`).run(blue, orange, draws, number, winner, status, status === 'active' ? now + breakMs : null,
+        status === 'review' ? 'draws' : null, id)
       if (replay) this.saveReplay(replay)
       if (winner) {
         this.advanceWinner(match, winner)
@@ -277,6 +283,28 @@ export class TournamentStore {
       const after = this.match(id)
       this.audit({ tournamentId: match.tournament_id, matchId: id, time: now, action: 'round-result', reason: result.reason,
         before, after: { match: after, game: { number, ...result }, downstream: this.feeds(after).map(({ target }) => target) } })
+      return series(after)
+    })
+  }
+
+  /**
+   * An official game whose reconnection window ran out is not replayed automatically.
+   * The match waits for an organizer, who may restart the game or award the match.
+   */
+  flagDisconnect(id: string, number: number, absent: readonly Side[], now: number, replay?: ReplayArchive): Series {
+    return transaction(this.db, () => {
+      const match = this.match(id)
+      if (match.status === 'review' && match.review_reason === 'disconnect' && number === match.games + 1) return series(match)
+      if (match.status !== 'active' || number !== match.games + 1) {
+        throw new TournamentError(409, 'Ván hết hạn kết nối lại không còn là ván đang thi đấu.')
+      }
+      this.db.prepare("UPDATE matches SET status='review',review_reason='disconnect',next_game_at=NULL WHERE id=?").run(id)
+      if (replay) this.saveReplay(replay)
+      const after = this.match(id)
+      const names = absent.map((side) => side === 'blue' ? 'xanh' : 'cam').join(' và ')
+      this.audit({ tournamentId: match.tournament_id, matchId: id, time: now, action: 'reconnect-timeout',
+        reason: `Ván ${number}: ghế ${names || 'không xác định'} không kết nối lại trước hạn`,
+        before: { match }, after: { match: after, game: { number, absent }, replayId: replay?.view.id ?? null } })
       return series(after)
     })
   }
@@ -402,18 +430,22 @@ export class TournamentStore {
       let voided: unknown = null
       let invalidate: string[] = []
       runtime.validate()
-      if (event.kind === 'extend') {
-        if (match.status !== 'review') throw new TournamentError(409, 'Chỉ mở ván phụ cho trận đang chờ xử lý hòa.')
+      const disconnected = match.status === 'review' && match.review_reason === 'disconnect'
+      if (event.kind === 'restart' && disconnected) {
+        this.db.prepare("UPDATE matches SET status='active',review_reason=NULL,next_game_at=NULL WHERE id=?").run(id)
+      } else if (event.kind === 'extend') {
+        if (match.status !== 'review' || disconnected) throw new TournamentError(409, 'Chỉ mở ván phụ cho trận đang chờ xử lý hòa.')
         const maxDraws = this.event(match.tournament_id).max_draws
-        this.db.prepare("UPDATE matches SET status='active',extra_draws=?,next_game_at=? WHERE id=?")
+        this.db.prepare("UPDATE matches SET status='active',extra_draws=?,next_game_at=?,review_reason=NULL WHERE id=?")
           .run(match.draws - maxDraws + 1, time + breakMs, id)
       } else if (event.kind === 'award') {
         if (!match.blue_id || !match.orange_id || (!playable(match.status) && match.status !== 'review')) {
           throw new TournamentError(409, 'Trận cần đủ hai người và chưa có kết quả chính thức.')
         }
-        if (event.ground === 'draw' && match.status !== 'review') throw new TournamentError(409, 'Trận chưa chạm giới hạn hòa.')
+        if (event.ground === 'draw' && (match.status !== 'review' || disconnected)) throw new TournamentError(409, 'Trận chưa chạm giới hạn hòa.')
         const winner = event.winner === 'blue' ? match.blue_id : match.orange_id
-        this.db.prepare("UPDATE matches SET status='complete',winner_id=?,decision=?,next_game_at=NULL WHERE id=?").run(winner, event.ground, id)
+        this.db.prepare("UPDATE matches SET status='complete',winner_id=?,decision=?,next_game_at=NULL,review_reason=NULL WHERE id=?")
+          .run(winner, event.ground, id)
         this.advanceWinner(match, winner)
         this.refreshCompletion(match.tournament_id)
       } else if (event.kind === 'void') {
@@ -431,8 +463,9 @@ export class TournamentStore {
         const orange = kept.filter((round) => round.winner === 'orange').length
         const draws = kept.length - blue - orange
         const status = !kept.length ? 'ready' : draws >= this.event(match.tournament_id).max_draws + match.extra_draws ? 'review' : 'active'
-        this.db.prepare(`UPDATE matches SET status=?,winner_id=NULL,decision=NULL,blue_wins=?,orange_wins=?,draws=?,games=?,next_game_at=?
-          WHERE id=?`).run(status, blue, orange, draws, kept.length, status === 'active' ? time + breakMs : null, id)
+        this.db.prepare(`UPDATE matches SET status=?,winner_id=NULL,decision=NULL,blue_wins=?,orange_wins=?,draws=?,games=?,next_game_at=?,
+          review_reason=? WHERE id=?`).run(status, blue, orange, draws, kept.length, status === 'active' ? time + breakMs : null,
+          status === 'review' ? 'draws' : null, id)
         this.refreshCompletion(match.tournament_id)
       }
       if (runtime.replay) this.saveReplay(runtime.replay)

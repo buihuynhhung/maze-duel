@@ -4,7 +4,7 @@ import type { FormEvent } from 'react'
 import { itemKinds, maximumSpectatorDelay, minimumSpectatorDelay, stages } from '@maze-duel/core'
 import type { AdminAction, AuditRecord, EventOperations, OperationMatch, OperationsView, Side, Stage, TacticalConfig, ViewMode } from '@maze-duel/core'
 import { api } from './tournament-api'
-import { matchLabels, phaseLabels, stageLabels } from './tournament-ui'
+import { matchLabels, phaseLabels, reviewLabels, stageLabels } from './tournament-ui'
 
 const labels: Record<AdminAction['kind'], string> = {
   pause: 'Tạm dừng', resume: 'Tiếp tục', restart: 'Đấu lại ván', extend: 'Mở thêm ván phụ',
@@ -29,10 +29,11 @@ const time = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium', timeStyle: 
 function actions(match: OperationMatch): AdminAction['kind'][] {
   const phase = match.live?.phase
   const running = phase === 'PLAYING' || phase === 'COUNTDOWN' || phase === 'PAUSED' || phase === 'RECONNECTING'
+  const disconnected = match.status === 'review' && match.review === 'disconnect'
   return [
     ...(running ? [phase === 'PAUSED' ? 'resume' : 'pause', 'restart'] as const : []),
-    ...(phase === 'CANCELLED' ? ['restart'] as const : []),
-    ...(match.status === 'review' ? ['extend'] as const : []),
+    ...(phase === 'CANCELLED' || disconnected ? ['restart'] as const : []),
+    ...(match.status === 'review' && !disconnected ? ['extend'] as const : []),
     ...(match.blue && match.orange && ['ready', 'active', 'review'].includes(match.status) ? ['award'] as const : []),
     ...(!running && match.status !== 'bye' && (match.games > 0 || match.status === 'complete') ? ['void'] as const : []),
   ]
@@ -61,7 +62,7 @@ function MatchControl({ match, id, run, busy }: {
     <section className="surface operation-panel">
       <h2>{stageLabels[match.stage]} · BO{match.bestOf}</h2>
       <div className="operation-match-status">
-        <span>{matchLabels[match.status]}{match.live ? ' · ' + phaseLabels[match.live.phase] : ''}</span>
+        <span>{matchLabels[match.status]}{match.review ? ' · ' + reviewLabels[match.review] : ''}{match.live ? ' · ' + phaseLabels[match.live.phase] : ''}</span>
         <strong>{match.blue?.name ?? 'Đang chờ'} {match.score.blue} – {match.score.orange} {match.orange?.name ?? 'Đang chờ'}</strong>
         <span>{match.games} ván · {match.draws} hòa</span>
         {match.live && <span>Xanh {match.live.connected.blue ? 'đã kết nối' : 'ngoại tuyến'} · Cam {match.live.connected.orange ? 'đã kết nối' : 'ngoại tuyến'}</span>}
@@ -79,9 +80,9 @@ function MatchControl({ match, id, run, busy }: {
           <label className="friendly-field">Người thắng<select name="winner" aria-label="Người thắng">
             {(['blue', 'orange'] as Side[]).map((side) => <option key={side} value={side}>{match[side]?.name}</option>)}
           </select></label>
-          <label className="friendly-field">Căn cứ<select name="ground" defaultValue={match.status === 'review' ? 'draw' : 'absence'}>
+          <label className="friendly-field">Căn cứ<select name="ground" defaultValue={match.review === 'draws' ? 'draw' : 'absence'}>
             <option value="absence">Đối thủ vắng mặt</option><option value="technical">Sự cố kỹ thuật</option>
-            {match.status === 'review' && <option value="draw">Đạt giới hạn hòa</option>}
+            {match.review === 'draws' && <option value="draw">Đạt giới hạn hòa</option>}
           </select></label>
         </div>}
         {kind === 'void' && <p className="room-caption">Thao tác có thể rút suất đi tiếp. Trận nhận suất đã bắt đầu sẽ chặn thay đổi.</p>}
