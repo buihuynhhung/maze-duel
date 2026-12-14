@@ -28,12 +28,12 @@
 
 - Người chơi tạo tài khoản và đăng ký giải. Ban tổ chức duyệt từ 2 đến 50 tài khoản trước khi bốc thăm. Có thể đặt số hạt giống cho người đã duyệt. Hạt giống được xếp trước theo thứ tự tăng dần, những người còn lại được bốc thăm ngẫu nhiên, và người có thứ tự ưu tiên cao hơn nhận suất miễn đấu khi cần.
 - Người chơi chỉ vào phòng theo cặp của mình. Trận có lịch sẽ mở vào giờ đã đặt. Trận chưa đặt lịch mở khi đã xác định đủ hai người. Tất cả ván chính thức vẫn dùng quy tắc về đích và so kết quả khi hết giờ như giao hữu.
-- BO1, BO3 và BO5 lần lượt cần 1, 2 và 3 ván thắng. Ván hòa không cộng điểm. Giữa hai ván nghỉ 15 giây và đổi vị trí xuất phát. Nếu đạt giới hạn ván hòa của giải, trận chuyển sang chờ xử lý. Ván bị hủy do kết nối có thể bắt đầu lại mà giữ số ván đã ghi.
+- BO1, BO3 và BO5 lần lượt cần 1, 2 và 3 ván thắng. Ván hòa không cộng điểm. Giữa hai ván nghỉ 15 giây và đổi vị trí xuất phát. Nếu đạt giới hạn ván hòa của giải, trận chuyển sang chờ xử lý. Nếu một người không kết nối lại trước khi hết 30 giây tạm dừng, ván bị dừng và trận cũng chuyển sang chờ xử lý. Người chơi không thể tự bắt đầu lại ván đó.
 - Người thắng được tự động điền vào vòng sau. Với ít nhất 4 người, hai người thua bán kết tranh hạng ba. Với 3 người, người thua bán kết có thi đấu nhận hạng ba. Với 2 người, giải công bố hạng nhất và nhì.
 
 ## Phase 5 · Điều hành trận và khán giả
 
 - Ban tổ chức có thể tạm dừng ván đang diễn ra. Khi cả hai trở lại, ván tiếp tục sau đếm ngược. Đấu lại ván do sự cố giữ nguyên tỷ số BO và dùng một bản đồ mới.
-- Trận chạm giới hạn hòa có thể được mở thêm một ván phụ hoặc ban tổ chức chốt người thắng theo biên bản. Xử thắng vì vắng mặt hoặc lỗi kỹ thuật không cộng ván thắng chưa thi đấu.
+- Trận chạm giới hạn hòa có thể được mở thêm một ván phụ hoặc ban tổ chức chốt người thắng theo biên bản. Trận chờ xử lý vì hết hạn kết nối lại có thể được cho đấu lại ván đó trên bản đồ mới, giữ nguyên tỷ số, hoặc được xử thắng vì vắng mặt hay sự cố kỹ thuật. Xử thắng vì vắng mặt hoặc lỗi kỹ thuật không cộng ván thắng chưa thi đấu.
 - Khi hủy kết quả mới nhất, máy chủ tính lại tỷ số và rút suất đã đi tiếp nếu các trận nhận suất còn chưa bắt đầu. Nhật ký lưu người thực hiện, lý do và thay đổi trước/sau.
 - Khán giả đăng nhập để xem toàn bản đồ theo độ trễ mặc định 30 giây. Người đang được xếp vào trận chỉ xem luồng của trận đó sau khi kết thúc. Ban tổ chức có thể tắt luồng theo giải.

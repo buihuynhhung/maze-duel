@@ -22,6 +22,7 @@ type Member = Seat & {
   actionSeq: number
 }
 type Pause = { deadline: number; resumeAt: number | null }
+export type PendingReview = { number: number; absent: Side[] }
 
 function clearInput(member: Member) {
   member.direction = null
@@ -40,6 +41,7 @@ export class Room {
   private organizerPaused = false
   private recording: ReplayRecorder | null = null
   private cancelled: RoomSnapshot['cancelled'] = null
+  private review: PendingReview | null = null
   private readonly explored = { blue: new Set<number>(), orange: new Set<number>() }
 
   constructor(
@@ -51,6 +53,15 @@ export class Room {
   get pendingResult() {
     return this.official && this.round?.result && this.official.series.games < this.number
       ? { number: this.number, result: this.round.result } : null
+  }
+
+  /** An official game that timed out waiting for a reconnection and still has to be handed to the organizers. */
+  get pendingReview() {
+    return this.review
+  }
+
+  clearReview() {
+    this.review = null
   }
 
   updateSeries(value: Series) {
@@ -152,7 +163,7 @@ export class Room {
 
   canReady(now: number) {
     const series = this.official?.series
-    return !this.active() && this.allConnected() && !this.pendingResult &&
+    return !this.active() && this.allConnected() && !this.pendingResult && !this.review &&
       (!series || ((series.status === 'active' || series.status === 'ready') && (series.nextGameAt ?? 0) <= now))
   }
 
@@ -258,6 +269,9 @@ export class Room {
   }
 
   private cancel(reason: NonNullable<RoomSnapshot['cancelled']>) {
+    if (this.official && reason === 'timeout') {
+      this.review = { number: this.number, absent: sides.filter((side) => !this.members[side]?.connected) }
+    }
     this.cancelled = reason
     this.pause = null
     this.resetReady()
@@ -313,6 +327,7 @@ export class Room {
       this.organizerPaused = false
       this.pause = null
       this.cancelled = null
+      this.review = null
       this.clearRecording()
       this.resetReady()
       if (kind === 'award' && this.round) this.round = { ...this.round, phase: 'ROUND_END', result: null }

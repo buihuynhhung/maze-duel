@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { defaultFormats, neighbor, reconnectMs, replayAlgorithm, tickMs, walkable } from '@maze-duel/core'
 import type { Account, AdminAction, Broadcast, RoundResult } from '@maze-duel/core'
 import { Administration } from './administration'
-import { migrate, openDatabase } from './database'
+import { databaseVersion, migrate, openDatabase } from './database'
 import { copyDatabase } from './database-files'
 import { AccountStore } from './accounts'
 import { SpectatorBuffer } from './replays'
@@ -94,7 +94,7 @@ describe('điều hành và lịch sử', () => {
     }
   }, 20_000)
 
-  it('nâng schema v1 thành v2 và giữ dữ liệu giải', () => {
+  it('nâng schema v1 lên bản mới nhất và giữ dữ liệu giải', () => {
     const db = new DatabaseSync(':memory:')
     try {
       db.exec(readFileSync(new URL('../migrations/001_tournaments.sql', import.meta.url), 'utf8'))
@@ -102,12 +102,15 @@ describe('điều hành và lịch sử', () => {
       db.prepare("INSERT INTO users VALUES ('old','old@maze.test','Cũ','hash','player')").run()
       db.prepare("INSERT INTO tournaments VALUES ('event','Giải cũ','easy','full',?,3,1,'open')").run(JSON.stringify(defaultFormats))
       db.prepare("INSERT INTO registrations VALUES ('event','old','approved',1)").run()
+      db.prepare(`INSERT INTO matches (id,tournament_id,stage,round,number,best_of,blue_id,orange_id,status,draws,games)
+        VALUES ('held','event','final',0,0,1,'old',NULL,'review',3,3)`).run()
       migrate(db)
       migrate(db)
       const store = new TournamentStore(db)
       expect(store.settings('event').operations.spectatorDelay).toBe(30)
       expect(store.detail('event', { id: 'old', role: 'player' }, base).registration).toBe('approved')
-      expect(db.prepare('PRAGMA user_version').get()?.user_version).toBe(2)
+      expect(store.series('held')).toMatchObject({ status: 'review', review: 'draws' })
+      expect(db.prepare('PRAGMA user_version').get()?.user_version).toBe(databaseVersion)
       expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([])
     } finally { db.close() }
   })
@@ -139,6 +142,67 @@ describe('điều hành và lịch sử', () => {
       expect(extensions[0]).toMatchObject({ actor: { name: admin.name }, reason: extend.reason, at: base + 2000,
         before: { match: { status: 'review' } }, after: { match: { status: 'active' } } })
       expect(store.auditPage(app.id, extensions[0].id).every((entry) => entry.id < extensions[0].id)).toBe(true)
+    } finally { app.db.close() }
+  })
+
+  it('chuyển trận sang chờ xử lý khi hết hạn kết nối lại và chỉ ban tổ chức được cho đấu lại hoặc xử thắng', () => {
+    const app = fixture()
+    try {
+      const match = app.first.matchId
+      const [blue, orange] = app.players
+      const info = app.store.room(match, blue.id, base)
+      const room = new Room(match, info.difficulty, info.mode, info)
+      app.rooms.set(match, room)
+      room.joinOfficial(blue.id, 'blue', base)
+      room.joinOfficial(orange.id, 'orange', base)
+      room.updateSeries(app.store.begin(match, blue.id, base))
+      room.setReady('blue', true, base)
+      room.setReady('orange', true, base)
+      for (let i = 1; i <= 60; i++) room.advance(base + i * tickMs)
+      expect(room.phase).toBe('PLAYING')
+      const lost = base + 3000
+      const deadline = lost + reconnectMs
+      room.disconnect('orange', lost)
+      room.advance(deadline - 1)
+      expect(room.pendingReview).toBeNull()
+      room.advance(deadline)
+      expect(room.phase).toBe('CANCELLED')
+      expect(room.pendingReview).toEqual({ number: 1, absent: ['orange'] })
+      // The absent player may come back, but neither side can start a fresh game on its own.
+      room.joinOfficial(orange.id, 'orange-again', deadline + 10)
+      expect(room.canReady(deadline + 10)).toBe(false)
+      expect(() => app.service.control(match, admin, command({ kind: 'restart' }), deadline + 20)).toThrow('đang ghi')
+
+      // What the server loop stores for the room.
+      const review = room.pendingReview!
+      const flagged = app.store.flagDisconnect(match, review.number, review.absent, deadline + 50, room.archive('aborted', deadline + 50))
+      room.updateSeries(flagged)
+      room.clearReview()
+      room.clearRecording()
+      expect(flagged).toMatchObject({ status: 'review', review: 'disconnect', games: 0, score: { blue: 0, orange: 0 } })
+      expect(app.store.flagDisconnect(match, 1, ['orange'], deadline + 60)).toEqual(flagged)
+      expect(room.setReady('blue', true, deadline + 70)).toBe(false)
+      expect(app.store.replayList(match)[0]).toMatchObject({ status: 'aborted', roundNumber: 1 })
+      expect(app.store.auditPage(app.id, null)[0]).toMatchObject({
+        action: 'reconnect-timeout', actor: null, matchId: match, after: { game: { number: 1, absent: ['orange'] } },
+      })
+      expect(() => app.service.control(match, admin, command({ kind: 'extend' }), deadline + 80)).toThrow('ván phụ')
+      expect(() => app.service.control(match, admin, command({ kind: 'award', winner: 'blue', ground: 'draw' }), deadline + 90))
+        .toThrow('giới hạn hòa')
+
+      // Restarting works even after the empty room was dropped from memory.
+      app.rooms.delete(match)
+      app.service.control(match, admin, command({ kind: 'restart' }), deadline + 100)
+      expect(app.store.series(match)).toMatchObject({ status: 'active', review: null, games: 0, nextGameAt: null })
+      const again = new Room(match, info.difficulty, info.mode, app.store.room(match, blue.id, deadline + 200))
+      again.joinOfficial(blue.id, 'b2', deadline + 200)
+      again.joinOfficial(orange.id, 'o2', deadline + 200)
+      expect(again.setReady('blue', true, deadline + 200)).toBe(true)
+
+      // A second timeout can be settled by awarding the match.
+      app.store.flagDisconnect(match, 1, ['blue'], deadline + 300)
+      app.service.control(match, admin, command({ kind: 'award', winner: 'orange', ground: 'absence' }), deadline + 400)
+      expect(app.store.series(match)).toMatchObject({ status: 'complete', winner: 'orange', review: null })
     } finally { app.db.close() }
   })
 

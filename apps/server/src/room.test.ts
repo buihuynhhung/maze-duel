@@ -93,6 +93,7 @@ describe('phòng giao hữu do máy chủ điều hành', () => {
     expect(room.phase).toBe('CANCELLED')
     expect(room.snapshot(deadline).round?.result).toBeNull()
     expect(room.resume(blue.token, 'a2', deadline)).toBeNull()
+    expect(room.pendingReview).toBeNull()
   })
 
   it('phản hồi vào lại phòng sương mù theo ghế và chỉ tiếp nhận hành động đúng ván', () => {

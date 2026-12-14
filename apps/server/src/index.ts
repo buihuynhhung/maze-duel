@@ -14,6 +14,7 @@ import { tournamentApi } from './tournament-api'
 import { TournamentError, TournamentStore } from './tournament-store'
 import { Administration, operationTime as now } from './administration'
 import { firstParty, responseSecurity } from './http-security'
+import { dueTicks } from './tick-clock'
 
 const app = express()
 const db = openDatabase()
@@ -107,7 +108,7 @@ function dropRoom(id: string) {
 }
 
 function socketAccount(socket: GameSocket) {
-  return accounts.account(cookieToken(socket.handshake.headers.cookie))
+  return accounts.cachedAccount(cookieToken(socket.handshake.headers.cookie))
 }
 
 function boundSeat(socket: GameSocket) {
@@ -129,6 +130,7 @@ function entry(socket: GameSocket, room: Room, session: Session): Reply<Entry> {
 }
 
 const failure = (error: CommandError) => ({ ok: false, error } as const)
+let closing = false
 
 io.on('connection', (socket) => {
   let budget = 45
@@ -157,7 +159,7 @@ io.on('connection', (socket) => {
       }
       return reply(entry(socket, previous.room, { code: previous.room.code, token: member.token, side: previous.side }))
     }
-    if (rooms.size >= 150) return reply(failure('busy'))
+    if (closing || rooms.size >= 150) return reply(failure('busy'))
     const room = new Room(uniqueCode(), request.data.difficulty, request.data.mode)
     rooms.set(room.code, room)
     entryMode = 'create'
@@ -220,7 +222,7 @@ io.on('connection', (socket) => {
       const official = tournaments.room(matchId, account.id, stamp)
       let room = rooms.get(matchId)
       if (!room) {
-        if (rooms.size >= 150) return reply(failure('busy'))
+        if (closing || rooms.size >= 150) return reply(failure('busy'))
         room = new Room(matchId, official.difficulty, official.mode, official)
         rooms.set(matchId, room)
       }
@@ -304,53 +306,115 @@ io.on('connection', (socket) => {
   })
 })
 
+const log = (message: string) => process.stderr.write(message + '\n')
+const describe = (error: unknown) => error instanceof Error ? error.message : String(error)
+
+/**
+ * Stores what an official room owes the database: a finished game, a game handed to the organizers
+ * after a reconnection timeout, or the replay of a cancelled game. Returns false when SQLite failed
+ * and the same work must be retried.
+ */
+function persist(room: Room, stamp: number) {
+  const result = room.pendingResult
+  if (result) {
+    try {
+      room.updateSeries(tournaments.recordRound(room.code, result.number, result.result, stamp, room.archive('finished', stamp)))
+      room.clearRecording()
+    } catch {
+      log('Chưa lưu được kết quả ván chính thức. Máy chủ sẽ thử lại.')
+      return false
+    }
+  }
+  const review = room.pendingReview
+  if (review) {
+    try {
+      room.updateSeries(tournaments.flagDisconnect(room.code, review.number, review.absent, stamp, room.archive('aborted', stamp)))
+      room.clearReview()
+      room.clearRecording()
+    } catch (error) {
+      if (!(error instanceof TournamentError)) {
+        log('Chưa chuyển được trận sang chờ xử lý. Máy chủ sẽ thử lại.')
+        return false
+      }
+      // The match moved on in the meantime, for example through an organizer decision.
+      room.clearReview()
+      log(`Bỏ qua yêu cầu chờ xử lý của trận ${room.code}: ${error.message}`)
+      try { room.updateSeries(tournaments.series(room.code)) } catch (lookup) { log(describe(lookup)) }
+    }
+  }
+  if (room.phase === 'CANCELLED' && room.hasRecording) {
+    try {
+      tournaments.saveReplay(room.archive('aborted', stamp)!)
+      room.clearRecording()
+    } catch {
+      log('Chưa lưu được bản phát lại của ván đã hủy.')
+      return false
+    }
+  }
+  return true
+}
+
 let nextTick = now() + tickMs
+let stallReportedAt = 0
 const retryAt = new Map<string, number>()
 const loop = setInterval(() => {
   const stamp = now()
   administration.prune(stamp)
+  const plan = dueTicks(stamp, nextTick)
+  nextTick = plan.nextTick
+  if (plan.skipped && stamp - stallReportedAt >= 10_000) {
+    stallReportedAt = stamp
+    log(`Vòng mô phỏng bị chậm, đã bỏ ${plan.skipped} nhịp để theo kịp thời gian thực.`)
+  }
   const updates = new Map<Room, boolean>()
-  while (stamp >= nextTick) {
+  for (const tick of plan.ticks) {
     for (const [roomCode, room] of rooms) {
       const before = room.phase
-      const changed = room.advance(nextTick)
-      const result = room.pendingResult
-      if (result) {
+      const changed = room.advance(tick)
+      const owed = Boolean(room.pendingResult || room.pendingReview || (room.phase === 'CANCELLED' && room.hasRecording))
+      if (owed) {
         if (stamp < (retryAt.get(roomCode) ?? 0)) continue
-        try {
-          room.updateSeries(tournaments.recordRound(roomCode, result.number, result.result, stamp, room.archive('finished', stamp)))
-          room.clearRecording()
-          retryAt.delete(roomCode)
-          updates.set(room, true)
-        } catch {
+        if (!persist(room, stamp)) {
           retryAt.set(roomCode, stamp + 1000)
           updates.delete(room)
-          process.stderr.write('Chưa lưu được kết quả ván chính thức. Máy chủ sẽ thử lại.\n')
           continue
         }
-      }
-      if (room.phase === 'CANCELLED' && room.hasRecording) {
-        if (stamp < (retryAt.get(roomCode) ?? 0)) continue
-        try {
-          tournaments.saveReplay(room.archive('aborted', stamp)!)
-          room.clearRecording()
-          retryAt.delete(roomCode)
-        } catch {
-          retryAt.set(roomCode, stamp + 1000)
-          updates.delete(room)
-          process.stderr.write('Chưa lưu được bản phát lại của ván đã hủy.\n')
-          continue
-        }
+        retryAt.delete(roomCode)
+        updates.set(room, true)
       }
       if (!changed && room.phase === 'PAUSED') administration.capture(room, stamp)
       if (room.empty) rooms.delete(roomCode)
       else if (changed) updates.set(room, before !== room.phase || updates.get(room) === true)
     }
-    nextTick += tickMs
   }
   for (const [room, reliable] of updates) publish(room, { reliable })
 }, tickMs / 2)
 loop.unref()
+
+function shutdown(signal: string) {
+  if (closing) return
+  closing = true
+  process.stdout.write(`Nhận ${signal}. Đang lưu kết quả và đóng kết nối…\n`)
+  clearInterval(loop)
+  const stamp = now()
+  for (const room of rooms.values()) {
+    persist(room, stamp)
+    if (!room.hasRecording) continue
+    // Keep the record of a game interrupted by the restart for later disputes.
+    try {
+      tournaments.saveReplay(room.archive('aborted', stamp)!)
+      room.clearRecording()
+    } catch (error) { log(describe(error)) }
+  }
+  const finish = (code: number) => {
+    try { db.close() } catch (error) { log(describe(error)) }
+    process.exit(code)
+  }
+  setTimeout(() => finish(1), 5000).unref()
+  void io.close(() => finish(0))
+}
+process.once('SIGTERM', () => shutdown('SIGTERM'))
+process.once('SIGINT', () => shutdown('SIGINT'))
 
 const port = Number(process.env.PORT ?? 3001)
 const host = process.env.HOST ?? '127.0.0.1'

@@ -5,7 +5,7 @@ import { defaultFormats, sizes, stages } from '@maze-duel/core'
 import type { Account, BestOf, MatchView, Registration, TournamentSettings, TournamentStatus, TournamentSummary, TournamentView } from '@maze-duel/core'
 import { api } from './tournament-api'
 import { difficultyOrder, vi } from './vi'
-import { matchLabels, stageLabels } from './tournament-ui'
+import { matchLabels, reviewLabels, stageLabels } from './tournament-ui'
 
 const tabs = [
   { id: 'so-do', label: 'Sơ đồ đấu', Icon: GitFork },
@@ -59,7 +59,7 @@ function CreateTournament({ run, busy }: { run: Run; busy: boolean }) {
 function MatchCard({ match, tournamentId }: { match: MatchView; tournamentId: string }) {
   return (
     <article className="surface match-card" aria-label={`${stageLabels[match.stage]} · Trận ${match.stage === 'bronze' ? 1 : match.number + 1}`}>
-      <div className="match-card-heading"><span>BO{match.bestOf}</span><span>{matchLabels[match.status]}</span></div>
+      <div className="match-card-heading"><span>BO{match.bestOf}</span><span>{matchLabels[match.status]}{match.review ? ` · ${reviewLabels[match.review]}` : ''}</span></div>
       {(['blue', 'orange'] as const).map((side) => (
         <div key={side} className={`match-seat${match.winner === side ? ' winner' : ''}`}>
           <span className={`legend-dot ${side}`} /><span>{match[side]?.name ?? (match.status === 'bye' ? 'Miễn đấu' : 'Đang chờ')}</span>
