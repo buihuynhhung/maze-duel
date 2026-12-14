@@ -1,11 +1,11 @@
 import { randomBytes, randomInt } from 'node:crypto'
 import {
-  advanceRound, countdownTicks, createRound, createTactics, defaultSeconds, generateTacticalMaze, inputLeaseMs,
+  advanceRound, countdownTicks, createRound, createTactics, defaultSeconds, diffFog, generateTacticalMaze, inputLeaseMs,
   projectRound, reconnectMs, remember, sides, startRound, tickMs,
 } from '@maze-duel/core'
 import type {
-  ActionInput, AdminAction, Broadcast, Difficulty, Direction, MoveInput, OfficialRoom, ReplayStatus, RoomPhase,
-  RoomSnapshot, Round, Seat, Series, Session, Side, TacticalAction, ViewMode,
+  ActionInput, AdminAction, Broadcast, Difficulty, Direction, FogWire, MoveInput, OfficialRoom, ReplayStatus, RoomPhase,
+  RoomSnapshot, Round, Seat, Series, Session, Side, TacticalAction, ViewMode, WireFrame,
 } from '@maze-duel/core'
 import { broadcastFrame, publicLayout, ReplayRecorder } from './replays'
 
@@ -46,6 +46,8 @@ export class Room {
   private cancelled: RoomSnapshot['cancelled'] = null
   private review: PendingReview | null = null
   private readonly explored = { blue: new Set<number>(), orange: new Set<number>() }
+  /** The last fog each player was sent, so publishes only carry the cells that changed. */
+  private readonly fogSent: Partial<Record<Side, { version: number; cells: string }>> = {}
 
   constructor(
     readonly code: string, readonly difficulty: Difficulty, readonly mode: ViewMode = 'full', readonly official?: OfficialRoom,
@@ -394,14 +396,32 @@ export class Room {
     return true
   }
 
-  snapshot(now: number, includeLayout = false, viewer: Side = 'blue'): RoomSnapshot {
+  /**
+   * `fog: 'delta'` is for the ordered stream of publishes to a connected player; every other reply carries the
+   * whole fog so the client can start over from it.
+   */
+  private wireFog(viewer: Side, view: { size: number; cells: string }, full: boolean): FogWire {
+    const last = this.fogSent[viewer]
+    if (last?.cells === view.cells) return full ? { size: view.size, version: last.version, cells: last.cells } : { size: view.size, version: last.version }
+    const version = (last?.version ?? 0) + 1
+    const changes = !full && last ? diffFog(last.cells, view.cells) : null
+    this.fogSent[viewer] = { version, cells: view.cells }
+    return changes && last ? { size: view.size, version, from: last.version, changes } : { size: view.size, version, cells: view.cells }
+  }
+
+  snapshot(now: number, includeLayout = false, viewer: Side = 'blue', fog: 'full' | 'delta' = 'full'): RoomSnapshot {
     const seat = (side: Side): Seat | null => {
       const member = this.members[side]
       return member && {
         name: member.name, connected: member.connected, ready: member.ready, ...(side === viewer && { ackSeq: member.ackSeq }),
       }
     }
-    const frame = this.round && projectRound(this.round, viewer, this.mode, this.explored[viewer])
+    const projected = this.round && projectRound(this.round, viewer, this.mode, this.explored[viewer])
+    let frame: WireFrame | null = null
+    if (projected) {
+      const { fog: view, ...rest } = projected
+      frame = view ? { ...rest, fog: this.wireFog(viewer, view, fog === 'full') } : rest
+    }
     const maze = this.round?.maze
     return {
       code: this.code, difficulty: this.difficulty, mode: this.mode, phase: this.phase, revision: this.revision,

@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
 import { defaultFormats, neighbor, reconnectMs, replayAlgorithm, tickMs, walkable } from '@maze-duel/core'
-import type { Account, AdminAction, Broadcast, RoundResult } from '@maze-duel/core'
+import type { Account, AdminAction, Broadcast, RoundResult, WatchUpdate } from '@maze-duel/core'
 import { Administration } from './administration'
 import { databaseVersion, migrate, openDatabase } from './database'
 import { copyDatabase } from './database-files'
@@ -289,6 +289,57 @@ describe('điều hành và lịch sử', () => {
       app.service.settings(app.id, { ...settings, operations: { ...settings.operations, spectatorEnabled: false } },
         admin, 'Tắt máy chiếu', base + 33_000)
       expect(() => app.service.watch(id, admin, base + 40_000)).toThrow('đã tắt')
+    } finally { app.db.close() }
+  })
+
+  it('đẩy khung hình đủ độ trễ tới khán giả, mỗi khung một lần, và đóng khi giải tắt chế độ xem', () => {
+    const app = fixture()
+    try {
+      const settings = app.store.settings(app.id)
+      app.store.changeSettings(app.id, { ...settings, operations: { ...settings.operations, spectatorEnabled: true, spectatorDelay: 5 } },
+        admin, 'Mở khán giả', base)
+      const match = app.first.matchId
+      const info = app.store.room(match, app.players[0].id, base)
+      const room = new Room(match, info.difficulty, info.mode, info)
+      app.rooms.set(match, room)
+      room.joinOfficial(app.players[0].id, 'blue', base)
+      room.joinOfficial(app.players[1].id, 'orange', base)
+      room.updateSeries(app.store.begin(match, app.players[0].id, base))
+      room.setReady('blue', true, base)
+      room.setReady('orange', true, base)
+      room.advance(base + tickMs)
+
+      const sent: WatchUpdate[] = []
+      const closed: string[] = []
+      let present = true
+      app.service.audience = { has: () => present, send: (_, update) => { sent.push(update) }, close: (_, message) => { closed.push(message) } }
+      expect(app.service.join(match, admin, base)).toEqual({ delay: 5, broadcast: null })
+      for (const at of [base + 100, base + 400, base + 700]) app.service.capture(room, at, true)
+
+      app.service.pump(base + 5_000)
+      expect(sent).toHaveLength(0)
+      app.service.pump(base + 5_100)
+      expect(sent).toHaveLength(1)
+      expect(sent[0]).toMatchObject({ matchId: match, broadcast: { roundNumber: 1, frame: { at: base + 100 } } })
+      app.service.pump(base + 5_200)
+      expect(sent).toHaveLength(1)
+      app.service.pump(base + 5_450)
+      expect(sent[1]).toEqual({ matchId: match, roundNumber: 1, frame: expect.objectContaining({ at: base + 400 }) })
+      expect(sent[1]).not.toHaveProperty('broadcast')
+
+      // A second viewer joining later gets the current frame in the reply, not a repeat push.
+      expect(app.service.join(match, admin, base + 5_500).broadcast?.frame.at).toBe(base + 400)
+      present = false
+      app.service.pump(base + 5_800)
+      expect(sent).toHaveLength(2)
+
+      present = true
+      app.service.join(match, admin, base + 5_900)
+      const current = app.store.settings(app.id)
+      app.service.settings(app.id, { ...current, operations: { ...current.operations, spectatorEnabled: false } }, admin, 'Tắt khán giả', base + 6_000)
+      expect(closed).toEqual(['Giải đã tắt chế độ khán giả.'])
+      app.service.pump(base + 9_000)
+      expect(sent).toHaveLength(2)
     } finally { app.db.close() }
   })
 

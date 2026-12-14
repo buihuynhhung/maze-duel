@@ -7,7 +7,7 @@ import { cellIndex, generateTacticalMaze, validateTacticalMap } from './tactical
 import type { ItemKind } from './tactical-map'
 import { canCloseDoor, createTactics, doorPositions, movementRate } from './tactics'
 import type { Inventory } from './tactics'
-import { fogTerrain, projectRound, remember } from './visibility'
+import { applyFog, diffFog, fogTerrain, projectRound, remember } from './visibility'
 
 const { maze, layout } = generateTacticalMaze('easy', 17)
 const game = (): Round => ({ ...createRound(maze, true, defaultSeconds, createTactics(layout)), phase: 'PLAYING' })
@@ -182,5 +182,17 @@ describe('vật phẩm và cửa chiến thuật', () => {
     expect(expired.fog?.cells[cellIndex(maze.starts.blue, maze.size)]).toBe('2')
     expect(fogTerrain(expired.fog!).cells[cellIndex(maze.starts.orange, maze.size)]).toBe(-1)
     expect(expired.own.position).toEqual(now.players.blue.position)
+  })
+
+  it('mã hóa phần sương mù thay đổi và từ chối khi bản đầy đủ rẻ hơn', () => {
+    const before = '0000133344'.repeat(4)
+    const after = '0001133443' + '0000133344'.repeat(3)
+    const changes = diffFog(before, after)!
+    expect(changes).toEqual([3, 1, 7, 4, 9, 3])
+    expect(applyFog(before, changes)).toBe(after)
+    expect(diffFog(before, before)).toEqual([])
+    expect(diffFog(before, '4'.repeat(40))).toBeNull()
+    expect(diffFog(before, '000')).toBeNull()
+    expect(() => applyFog(before, [40, 1])).toThrow(RangeError)
   })
 })

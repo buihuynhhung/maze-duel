@@ -3,14 +3,13 @@ import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { mkdtempSync, rmSync } from 'node:fs'
-import { Agent, get } from 'node:http'
 import { availableParallelism, cpus, platform, release, tmpdir, totalmem } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { io } from 'socket.io-client'
 import type { Socket } from 'socket.io-client'
 import { defaultFormats, directionNames } from '@maze-duel/core'
-import type { ClientEvents, RoomSnapshot, ServerEvents, SpectatorView } from '@maze-duel/core'
+import type { ClientEvents, RoomSnapshot, ServerEvents } from '@maze-duel/core'
 import { AccountStore, sessionCookie } from '../apps/server/src/accounts'
 import { openDatabase } from '../apps/server/src/database'
 import { TournamentStore } from '../apps/server/src/tournament-store'
@@ -58,36 +57,21 @@ function stats(values: number[]) {
   }
 }
 
-function watch(url: string, cookie: string, agent: Agent) {
-  return new Promise<SpectatorView>((resolve, reject) => {
-    const request = get(url, { agent, headers: { cookie }, timeout: 3500 }, (response) => {
-      let body = ''
-      response.setEncoding('utf8').on('data', (chunk: string) => { body += chunk })
-      response.on('error', reject)
-      response.on('end', () => {
-        try {
-          assert.equal(response.statusCode, 200, body)
-          resolve(JSON.parse(body) as SpectatorView)
-        } catch (error) { reject(error) }
-      })
-    })
-    request.on('timeout', () => request.destroy(new Error('Hết hạn yêu cầu khán giả.')))
-    request.on('error', reject)
-  })
-}
-
 async function run(path: string) {
   const rooms = fixtures(path)
   const env = { ...process.env, HOST: '127.0.0.1', PORT: '0', MAZE_DB_PATH: path, NODE_ENV: 'production' }
   const child = spawn(process.execPath, ['--import', 'tsx', 'apps/server/src/index.ts'], { env, stdio: ['ignore', 'pipe', 'inherit'] })
   const sockets: Socket<ServerEvents, ClientEvents>[] = []
-  const agents: Agent[] = []
+  const spectators: Socket<ServerEvents, ClientEvents>[] = []
   const startup = AbortSignal.timeout(10_000)
   let disconnects = 0
   let pingErrors = 0
   const latency: number[] = []
   const gaps: number[] = []
-  const watchLatency: number[] = []
+  const joinLatency: number[] = []
+  const spectatorGaps: number[] = []
+  let snapshotBytes = 0
+  let snapshotCount = 0
   try {
     const [line] = await once(child.stdout, 'data', { signal: startup }) as [Buffer]
     const base = line.toString().match(/http:\/\/127\.0\.0\.1:\d+/)?.[0]
@@ -104,6 +88,8 @@ async function run(path: string) {
       socket.on('room:snapshot', (snapshot) => {
         frame = snapshot
         if (snapshot.phase !== 'PLAYING') return
+        snapshotBytes += JSON.stringify(snapshot).length
+        snapshotCount++
         const received = performance.now()
         if (last) gaps.push(received - last)
         last = received
@@ -124,24 +110,37 @@ async function run(path: string) {
     }))
     const measure = performance.now() + duration
     const audience = rooms.flatMap(({ matchId, viewers }) => viewers.map(async ({ cookie }, index) => {
-      const agent = new Agent({ keepAlive: true, maxSockets: 1, timeout: 10_000 })
-      agents.push(agent)
-      let polls = 0
-      let playing = 0
       await sleep(index * 85)
-      while (performance.now() < measure) {
-        const start = performance.now()
-        const view = await watch(`${base}/api/matches/${matchId}/watch`, cookie, agent)
-        watchLatency.push(performance.now() - start)
-        assert.equal(view.delay, 30)
-        if (view.broadcast) {
-          assert.ok(view.broadcast.frame.at <= Date.now() - view.delay * 1000 + 50)
-          if (view.broadcast.frame.phase === 'PLAYING') playing++
-        }
-        polls++
-        await sleep(300)
-      }
-      return { polls, playing }
+      const socket: Socket<ServerEvents, ClientEvents> = io(base, {
+        autoConnect: false, reconnection: false, transports: ['websocket'], extraHeaders: { cookie }, timeout: 5000,
+      })
+      spectators.push(socket)
+      let frames = 0
+      let playing = 0
+      let last = 0
+      socket.on('disconnect', () => { if (performance.now() < measure) disconnects++ })
+      socket.on('watch:update', (update) => {
+        assert.equal(update.matchId, matchId)
+        const frame = 'broadcast' in update ? update.broadcast.frame : update.frame
+        assert.ok(frame.at <= Date.now() - 30_000 + 50, 'khung hình khán giả đến sớm hơn độ trễ')
+        const received = performance.now()
+        if (last) spectatorGaps.push(received - last)
+        last = received
+        frames++
+        if (frame.phase === 'PLAYING') playing++
+      })
+      await new Promise<void>((resolve, reject) => {
+        socket.once('connect', resolve)
+        socket.once('connect_error', reject)
+        socket.connect()
+      })
+      const start = performance.now()
+      const reply = await socket.timeout(3500).emitWithAck('watch:join', { matchId })
+      joinLatency.push(performance.now() - start)
+      assert.ok(reply.ok, JSON.stringify(reply))
+      assert.equal(reply.value.delay, 30)
+      await sleep(Math.max(0, measure - performance.now()))
+      return { frames, playing }
     }))
     let seq = 0
     const inputs = async () => {
@@ -170,20 +169,22 @@ async function run(path: string) {
       durationSeconds: duration / 1000,
       rooms: roomCount,
       websocketPlayers: sockets.length,
-      httpSpectators: agents.length,
+      socketSpectators: spectators.length,
       disconnects, pingErrors,
       minPlayerSnapshots: Math.min(...players.map((player) => player.count())),
       minSpectatorPlayingFrames: Math.min(...views.map((viewer) => viewer.playing)),
-      rtt: stats(latency), snapshotGap: stats(gaps), spectatorResponse: stats(watchLatency),
+      avgPlayingSnapshotBytes: Math.round(snapshotBytes / snapshotCount),
+      rtt: stats(latency), snapshotGap: stats(gaps), spectatorJoin: stats(joinLatency), spectatorFrameGap: stats(spectatorGaps),
     }
     process.stdout.write(JSON.stringify(report, null, 2) + '\n')
     assert.equal(report.disconnects + report.pingErrors, 0)
     assert.ok(report.minPlayerSnapshots >= 900)
     assert.ok(report.minSpectatorPlayingFrames >= 65)
-    assert.ok(report.rtt.p95Ms <= 150 && report.snapshotGap.p95Ms <= 110 && report.spectatorResponse.p95Ms <= 250)
+    assert.ok(report.rtt.p95Ms <= 150 && report.snapshotGap.p95Ms <= 110 && report.spectatorJoin.p95Ms <= 250)
+    // The feed keeps a frame every 250 ms, so the push cadence should stay close to that.
+    assert.ok(report.spectatorFrameGap.p95Ms <= 400)
   } finally {
-    for (const socket of sockets) socket.disconnect()
-    for (const agent of agents) agent.destroy()
+    for (const socket of [...sockets, ...spectators]) socket.disconnect()
     if (child.exitCode === null && child.signalCode === null) {
       const exited = once(child, 'exit')
       child.kill()

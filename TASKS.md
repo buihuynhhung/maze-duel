@@ -155,3 +155,12 @@
 - [x] Audit cho duyệt hoặc từ chối đăng ký và xếp lịch. Nhật ký hiển thị đúng nhãn cho hết hạn kết nối lại.
 - Đã kiểm tra lại và không sửa: dự đoán chuyển động trong Sương mù không thể đi xuyên cổng đang khóa, vì ô kề luôn nằm trong tầm nhìn nên vị trí cổng luôn được gửi khi cần.
 - Vitest đạt 116 ca. Playwright đạt 7 ca.
+
+## Bảo trì · Đợt 4
+
+- [x] Bỏ Phaser, vẽ bàn chơi bằng Canvas 2D. Chunk `board` giảm từ 1.198 KB (320 KB gzip) xuống 5 KB (2,15 KB gzip), Vite hết cảnh báo kích thước. Canvas vẽ theo `devicePixelRatio` nên nét trên màn hình mật độ cao.
+- [x] Khán giả nhận khung hình qua Socket.IO (`watch:join`, `watch:update`, `watch:closed`) thay cho gọi HTTP mỗi 300 ms. Server chỉ gửi bản đồ khi bắt đầu ván, sau đó chỉ gửi khung hình. Tắt khán giả đóng luồng ngay.
+- [x] Snapshot sương mù chỉ mang các ô thay đổi theo phiên bản. Client tự xin bản đầy đủ bằng `room:sync` khi lỡ một snapshot volatile. Đo 1.200 tick khi người chơi đi liên tục: snapshot nhỏ hơn 19% (dễ), 32% (thường), 40% (khó), không lần nào lệch so với bản đầy đủ.
+- [x] Phép đo tải dùng socket khán giả: 0 mất kết nối, mỗi khán giả nhận ít nhất 106 khung hình PLAYING trong 60 giây, khoảng cách khung hình p95 301 ms.
+- Vitest đạt 119 ca. Playwright đạt 7 ca.
+

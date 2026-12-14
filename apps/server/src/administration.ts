@@ -1,4 +1,4 @@
-import type { Account, AdminRequest, OperationsView, RoomPhase, SpectatorView, Stage } from '@maze-duel/core'
+import type { Account, AdminRequest, OperationsView, RoomPhase, SpectatorView, Stage, WatchUpdate } from '@maze-duel/core'
 import type { Room } from './room'
 import { SpectatorBuffer } from './replays'
 import { TournamentError } from './tournament-store'
@@ -16,10 +16,20 @@ const csvCell = (value: string | number | null) => {
   return '"' + safe.replaceAll('"', '""') + '"'
 }
 
+/** Where spectator frames go; the socket server provides it. */
+export type Audience = {
+  has(matchId: string): boolean
+  send(matchId: string, update: WatchUpdate): void
+  close(matchId: string, message: string): void
+}
+
 export class Administration {
   private readonly feed = new SpectatorBuffer()
   private readonly broadcastEnabled = new Map<string, boolean>()
+  /** Matches with spectators, with the delay and the last frame pushed to them. */
+  private readonly watching = new Map<string, { delay: number; round: number | null; at: number | null }>()
   private pruneAt = 0
+  audience?: Audience
 
   constructor(
     readonly store: TournamentStore, private readonly rooms: Map<string, Room>,
@@ -45,6 +55,33 @@ export class Administration {
     return { delay, broadcast: this.feed.delayed(matchId, time, delay) }
   }
 
+  /** Checks access like `watch` and starts pushing this match's delayed frames to its audience. */
+  join(matchId: string, user: Account, time: number): SpectatorView {
+    const view = this.watch(matchId, user, time)
+    const state = this.watching.get(matchId)
+    if (state) state.delay = view.delay
+    else this.watching.set(matchId, { delay: view.delay, round: view.broadcast?.roundNumber ?? null, at: view.broadcast?.frame.at ?? null })
+    return view
+  }
+
+  /** Sends every audience the newest frame that is old enough for its delay, once. */
+  pump(time: number) {
+    const audience = this.audience
+    if (!audience) return
+    for (const [matchId, state] of this.watching) {
+      if (!audience.has(matchId)) {
+        this.watching.delete(matchId)
+        continue
+      }
+      const next = this.feed.delayed(matchId, time, state.delay)
+      if (!next || next.frame.at === state.at) continue
+      audience.send(matchId, state.round === next.roundNumber
+        ? { matchId, roundNumber: next.roundNumber, frame: next.frame } : { matchId, broadcast: next })
+      state.round = next.roundNumber
+      state.at = next.frame.at
+    }
+  }
+
   status(eventId: string, time: number): OperationsView {
     const { operations, ...meta } = this.store.settings(eventId)
     const event = this.store.detail(eventId, null, time)
@@ -59,8 +96,16 @@ export class Administration {
   settings(eventId: string, next: Parameters<TournamentStore['changeSettings']>[1], actor: Account, reason: string, time: number) {
     this.store.changeSettings(eventId, next, actor, reason, time)
     this.broadcastEnabled.set(eventId, next.operations.spectatorEnabled)
-    if (!next.operations.spectatorEnabled) {
-      for (const match of this.store.detail(eventId, null, time).matches) this.feed.clear(match.matchId)
+    for (const { matchId } of this.store.detail(eventId, null, time).matches) {
+      const state = this.watching.get(matchId)
+      if (next.operations.spectatorEnabled) {
+        if (state) state.delay = next.operations.spectatorDelay
+        continue
+      }
+      this.feed.clear(matchId)
+      if (!state) continue
+      this.watching.delete(matchId)
+      this.audience?.close(matchId, 'Giải đã tắt chế độ khán giả.')
     }
   }
 

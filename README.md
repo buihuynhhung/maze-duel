@@ -115,7 +115,7 @@ npm start
 
 Trên Linux, dùng `npx playwright install --with-deps chromium` nếu máy thiếu thư viện trình duyệt. Để chạy hai tiến trình Chrome và Edge đã cài, đặt `PLAYWRIGHT_CHANNEL=chrome` và `PLAYWRIGHT_PEER_CHANNEL=msedge`. Với PowerShell, đặt biến bằng `$env:PLAYWRIGHT_CHANNEL = 'chrome'` và `$env:PLAYWRIGHT_PEER_CHANNEL = 'msedge'`.
 
-`npm run test:load` khởi động một server cục bộ với SQLite tạm. Phép đo tạo 10 trận chính thức trên bản đồ khó sương mù, gửi điều khiển từ 20 socket WebSocket và lấy luồng trễ 30 giây từ 30 phiên HTTP trong 60 giây. Kết quả JSON ghi môi trường, lỗi, p95 vòng khứ hồi, khoảng cách giữa các snapshot và thời gian đáp ứng khán giả. Các ngưỡng của ca kiểm thử nằm trong [tests/load.ts](tests/load.ts).
+`npm run test:load` khởi động một server cục bộ với SQLite tạm. Phép đo tạo 10 trận chính thức trên bản đồ khó sương mù, gửi điều khiển từ 20 socket WebSocket và nhận luồng trễ 30 giây trên 30 socket khán giả trong 60 giây. Kết quả JSON ghi môi trường, lỗi, p95 vòng khứ hồi, khoảng cách giữa các snapshot, kích thước snapshot trung bình, thời gian vào xem và khoảng cách giữa các khung hình khán giả. Các ngưỡng của ca kiểm thử nằm trong [tests/load.ts](tests/load.ts).
 
 Để đo lại với cả máy phát tải và máy chủ cùng bị giới hạn ở 2 CPU và 1.400 MiB, chạy từ thư mục dự án trên Linux.
 

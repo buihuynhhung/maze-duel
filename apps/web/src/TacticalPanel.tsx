@@ -29,7 +29,7 @@ export function AudioControls({ audio }: { audio: ReturnType<typeof useGameAudio
 }
 
 export function TacticalPanel({ frame, playing, send }: {
-  frame: RoundFrame
+  frame: Omit<RoundFrame, 'fog'>
   playing: boolean
   send: (action: TacticalAction) => void
 }) {

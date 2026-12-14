@@ -108,10 +108,15 @@ export class SpectatorBuffer {
   delayed(matchId: string, now: number, delaySeconds: number) {
     const cutoff = now - delaySeconds * 1000
     const frames = this.matches.get(matchId) ?? []
-    for (let index = frames.length - 1; index >= 0; index--) {
-      if (frames[index].frame.at <= cutoff) return frames[index]
+    // Frames are in time order; find the last one at or before the cutoff.
+    let low = 0
+    let high = frames.length
+    while (low < high) {
+      const middle = (low + high) >> 1
+      if (frames[middle].frame.at <= cutoff) low = middle + 1
+      else high = middle
     }
-    return null
+    return low > 0 ? frames[low - 1] : null
   }
 
   clear(matchId: string) { this.matches.delete(matchId) }

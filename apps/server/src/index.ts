@@ -31,7 +31,7 @@ const server = createServer(app)
 server.requestTimeout = 30_000
 server.headersTimeout = 15_000
 
-type SocketData = { code?: string; address: string }
+type SocketData = { code?: string; address: string; watching?: string }
 const maxRooms = positiveSetting('MAZE_MAX_ROOMS', 150)
 const roomsPerAddress = positiveSetting('MAZE_ROOMS_PER_ADDRESS', 30)
 const connectionsPerAddress = positiveSetting('MAZE_CONNECTIONS_PER_ADDRESS', 120)
@@ -70,6 +70,15 @@ const io = new Server<ClientEvents, ServerEvents, Record<string, never>, SocketD
 
 const rooms = new Map<string, Room>()
 const administration = new Administration(tournaments, rooms, publish, dropRoom)
+const audienceOf = (matchId: string) => `watch:${matchId}`
+administration.audience = {
+  has: (matchId) => (io.sockets.adapter.rooms.get(audienceOf(matchId))?.size ?? 0) > 0,
+  send: (matchId, update) => { io.to(audienceOf(matchId)).emit('watch:update', update) },
+  close: (matchId, message) => {
+    io.to(audienceOf(matchId)).emit('watch:closed', message)
+    io.in(audienceOf(matchId)).socketsLeave(audienceOf(matchId))
+  },
+}
 app.use('/api', tournamentApi(accounts, tournaments, administration))
 app.use(express.static(fileURLToPath(new URL('../../web/dist/', import.meta.url))))
 const alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'
@@ -115,7 +124,7 @@ function publish(room: Room, options: { layout?: boolean; reliable?: boolean } =
       queueMicrotask(() => socket.disconnect(true))
       continue
     }
-    const snapshot = room.snapshot(stamp, options.layout, side)
+    const snapshot = room.snapshot(stamp, options.layout, side, 'delta')
     const target = io.to(id)
     if (options.reliable) target.emit('room:snapshot', snapshot)
     else target.volatile.emit('room:snapshot', snapshot)
@@ -337,6 +346,32 @@ io.on('connection', (socket) => {
     const request = actionSchema.safeParse(payload)
     if (request.success) seat.room.action(seat.side, request.data)
   })
+  socket.on('room:sync', (reply) => {
+    if (typeof reply !== 'function') return
+    if (!take(3)) return reply(failure('limited'))
+    const seat = currentSeat(socket)
+    if (!seat) return reply(failure('session'))
+    reply({ ok: true, value: seat.room.snapshot(now(), true, seat.side) })
+  })
+  socket.on('watch:join', (payload, reply) => {
+    if (typeof reply !== 'function') return
+    if (!take(4)) return reply({ ok: false, error: 'Bạn thao tác quá nhanh. Hãy thử lại sau giây lát.' })
+    const request = matchSchema.safeParse(payload)
+    if (!request.success) return reply({ ok: false, error: 'Không tìm thấy trận đấu.' })
+    const account = socketAccount(socket)
+    if (!account) return reply({ ok: false, error: 'Bạn cần đăng nhập.' })
+    try {
+      const view = administration.join(request.data.matchId, account, now())
+      if (socket.data.watching) void socket.leave(audienceOf(socket.data.watching))
+      socket.data.watching = request.data.matchId
+      void socket.join(audienceOf(request.data.matchId))
+      reply({ ok: true, value: view })
+    } catch (error) {
+      if (error instanceof TournamentError) return reply({ ok: false, error: error.message })
+      log('Không thể mở chế độ khán giả.')
+      reply({ ok: false, error: 'Máy chủ chưa thể mở trận để theo dõi.' })
+    }
+  })
   socket.on('clock:ping', (reply) => {
     if (typeof reply === 'function' && take()) reply(now())
   })
@@ -434,6 +469,7 @@ const loop = setInterval(() => {
     }
   }
   for (const [room, reliable] of updates) publish(room, { reliable })
+  if (plan.ticks.length) administration.pump(stamp)
 }, tickMs / 2)
 loop.unref()
 

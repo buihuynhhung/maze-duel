@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { countdownTicks, directionNames, neighbor, reconnectMs, tickMs, walkable } from '@maze-duel/core'
+import { applyFog, countdownTicks, directionNames, fogTerrain, neighbor, reconnectMs, tickMs, walkable } from '@maze-duel/core'
 import { Room } from './room'
 
 const start = 10_000
@@ -117,6 +117,42 @@ describe('phòng giao hữu do máy chủ điều hành', () => {
     room.advance(go + 2 * tickMs)
     expect(room.snapshot(go, false, 'blue').round?.events.map((event) => event.kind)).toEqual(['empty'])
     expect(room.snapshot(go, false, 'orange').round?.events).toEqual([])
+  })
+})
+
+describe('sương mù gửi theo phần thay đổi', () => {
+  it('chỉ gửi các ô đổi, giữ phiên bản khi không đổi và cho bản đầy đủ khi cần đồng bộ', () => {
+    const room = new Room('MZ3A7D', 'normal', 'fog')
+    room.join('Mai', 'a')
+    room.join('An', 'b')
+    room.setReady('blue', true)
+    room.setReady('orange', true)
+    for (let at = start + tickMs; at <= go; at += tickMs) room.advance(at)
+    const first = room.snapshot(go, false, 'blue', 'delta').round!.fog!
+    expect(first.cells).toBeDefined()
+    expect(room.snapshot(go, false, 'blue', 'delta').round!.fog).toEqual({ size: first.size, version: first.version })
+
+    const position = room.snapshot(go, false, 'blue').round!.own.position
+    const terrain = fogTerrain({ size: first.size, cells: first.cells! })
+    const direction = directionNames.find((value) => walkable(terrain, neighbor(position, value)))!
+    room.input('blue', { seq: 1, direction, roundNumber: 1 }, go)
+    room.advance(go + tickMs)
+    room.input('blue', { seq: 2, direction: null, roundNumber: 1 }, go + tickMs)
+    room.advance(go + tickMs * 2)
+    const moved = room.snapshot(go + tickMs * 2, false, 'blue', 'delta').round!
+    expect(moved.own.position).toEqual(neighbor(position, direction))
+    const patch = moved.fog!
+    expect(patch.cells).toBeUndefined()
+    expect(patch.from).toBe(first.version)
+    expect(patch.version).toBe(first.version + 1)
+    expect(patch.changes!.length).toBeGreaterThan(0)
+    expect(patch.changes!.length).toBeLessThan(first.cells!.length / 4)
+
+    const full = room.snapshot(go + tickMs * 2, true, 'blue').round!.fog!
+    expect(full.version).toBe(patch.version)
+    expect(applyFog(first.cells!, patch.changes!)).toBe(full.cells)
+    // The other player's copy is tracked on its own.
+    expect(room.snapshot(go + tickMs * 2, false, 'orange', 'delta').round!.fog!.cells).toBeDefined()
   })
 })
 

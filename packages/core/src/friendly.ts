@@ -2,6 +2,7 @@ import type { Difficulty, Direction, Side } from './maze'
 import type { TacticalAction } from './tactics'
 import type { PublicMaze, RoundFrame, ViewMode } from './visibility'
 import type { Series } from './tournament'
+import type { WatchReply, WatchUpdate } from './administration'
 
 export const roomCodePattern = /^[2-9A-HJ-NP-Z]{6}$/
 export const reconnectMs = 30_000
@@ -9,6 +10,13 @@ export const inputHeartbeatMs = 100
 export const inputLeaseMs = 400
 
 export type RoomPhase = 'WAITING' | 'READY' | 'COUNTDOWN' | 'PLAYING' | 'RECONNECTING' | 'PAUSED' | 'ROUND_END' | 'CANCELLED'
+/**
+ * Fog as it travels to a player. Every change bumps `version`. A message carries either the whole map (`cells`),
+ * the cells that changed since `from`, or nothing when the view is unchanged. A client whose copy is not at the
+ * expected version asks for a full copy with `room:sync`.
+ */
+export type FogWire = { size: number; version: number; cells?: string; from?: number; changes?: number[] }
+export type WireFrame = Omit<RoundFrame, 'fog'> & { fog?: FogWire }
 export type Seat = { name: string; ready: boolean; connected: boolean; ackSeq?: number }
 export type RoomSnapshot = {
   code: string
@@ -18,7 +26,7 @@ export type RoomSnapshot = {
   phase: RoomPhase
   seats: Record<Side, Seat | null>
   roundNumber: number
-  round: RoundFrame | null
+  round: WireFrame | null
   layout?: PublicMaze
   serverTime: number
   reconnectDeadline: number | null
@@ -47,6 +55,10 @@ export interface ClientEvents {
   'game:input': (payload: MoveInput) => void
   'game:action': (payload: ActionInput) => void
   'clock:ping': (reply: (serverTime: number) => void) => void
+  /** Requests a complete snapshot, used when fog changes arrived on top of a copy the client no longer has. */
+  'room:sync': (reply: (value: Reply<RoomSnapshot>) => void) => void
+  /** Joins the delayed audience of an official match; a socket watches one match at a time. */
+  'watch:join': (payload: { matchId: string }, reply: (value: WatchReply) => void) => void
 }
 
 export interface ServerEvents {
@@ -54,4 +66,7 @@ export interface ServerEvents {
   'room:replaced': () => void
   /** `idle`: a friendly room nobody used for a while; `bracket`: an official room whose pairing changed. */
   'room:closed': (reason: RoomClosedReason) => void
+  'watch:update': (update: WatchUpdate) => void
+  /** The organizers turned spectating off; the text says why. */
+  'watch:closed': (message: string) => void
 }
