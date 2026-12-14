@@ -30,9 +30,9 @@ npm run admin:create -- organizer@example.com "Ban tổ chức"
 
 Đăng nhập vào **Giải đấu**, chọn **Tạo giải đấu**, cấu hình BO theo vòng rồi mở đăng ký. Người chơi tự tạo tài khoản và đăng ký. Ban tổ chức dùng **Duyệt đăng ký** để xét duyệt, nhập hạt giống nếu cần và bốc thăm. Tab **Lịch thi đấu** cho phép xếp lịch trước khi trận bắt đầu. Người đã được xếp cặp thấy nút **Vào trận** khi đến giờ. Nếu chưa xếp lịch, nút có hiệu lực khi đủ hai ghế.
 
-Trong từng giải, tài khoản ban tổ chức có mục **Điều hành** để tạm dừng, tiếp tục, đấu lại ván, mở ván phụ, xử thắng hoặc hủy kết quả mới nhất. Mọi quyết định cần lý do và có thể đối chiếu tại **Nhật ký audit**. Từ màn điều hành có thể mở **Phát lại** để tua ván, tải dữ liệu replay hoặc **Xuất CSV** để lấy kết quả giải.
+Trong từng giải, tài khoản ban tổ chức có mục **Điều hành** để tạm dừng, tiếp tục, đấu lại ván, mở ván phụ, xử thắng hoặc hủy kết quả mới nhất. Mọi quyết định cần lý do và có thể đối chiếu tại **Nhật ký audit**. Nhật ký cũng ghi việc duyệt hoặc từ chối đăng ký, bốc thăm, xếp lịch, đổi cấu hình và các trận hết hạn kết nối lại. Từ màn điều hành có thể mở **Phát lại** để tua ván, tải dữ liệu replay hoặc **Xuất CSV** để lấy kết quả giải.
 
-Cấu hình luật và tầm nhìn theo vòng trước khi bốc thăm. Chế độ khán giả có thể đổi trong khi giải diễn ra, mặc định trễ 30 giây và hỗ trợ toàn màn hình. Xem từ nút **Xem trận có độ trễ** trên sơ đồ. Sau khi khởi động lại máy chủ, luồng trực tiếp cần đệm lại. Các bản phát lại đã lưu vẫn xem được từ SQLite. Dữ liệu phát lại bắt đầu được ghi từ Phase 5.
+Cấu hình luật và tầm nhìn theo vòng trước khi bốc thăm. Chế độ khán giả có thể đổi trong khi giải diễn ra, mặc định trễ 30 giây và hỗ trợ toàn màn hình. Xem từ nút **Xem trận có độ trễ** trên sơ đồ. Sau khi khởi động lại máy chủ, luồng trực tiếp cần đệm lại. Các bản phát lại đã lưu vẫn xem được từ SQLite.
 
 SQLite mặc định lưu tại `data/maze-duel.sqlite`. Có thể đổi bằng `MAZE_DB_PATH`. Nên dùng đường dẫn tuyệt đối khi đặt biến này để server, lệnh quản trị và lệnh sao lưu dùng cùng tệp. Kết quả từng ván và các vòng đã tiến lên tồn tại sau khi khởi động lại.
 

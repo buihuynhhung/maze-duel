@@ -120,15 +120,20 @@ export function advanceRound(round: Round, inputs: Inputs = {}, actions: Tactica
     orange: round.hasOpponent ? stepPlayer(round, 'orange', inputs.orange, tick, tactics, doors) : round.players.orange,
   }
   const effects = afterMovement(round, tactics, moved, tick)
-  function afterTrap(side: Side) {
+  // Every change of speed (boost or slow, starting or ending) rescales the rest of the step in progress, so
+  // a boost and a trap take effect at once and both stop at once. The step was timed at the previous tick's
+  // rate, or at this tick's pre-movement rate when the player stepped just now.
+  function rescaled(side: Side) {
     const player = moved[side]
-    const before = movementRate(tactics, side, tick)
+    if (player.nextMoveTick <= tick) return player
+    const stepped = player !== round.players[side]
+    const before = stepped ? movementRate(tactics, side, tick) : movementRate(round.tactics, side, tick - 1)
     const after = movementRate(effects, side, tick)
     return before === after ? player : {
       ...player, nextMoveTick: tick + (player.nextMoveTick - tick) * before / after,
     }
   }
-  const players = { blue: afterTrap('blue'), orange: afterTrap('orange') }
+  const players = { blue: rescaled('blue'), orange: rescaled('orange') }
   const next = { ...round, players, tick, tactics: effects }
   const finishers = (round.hasOpponent ? sides : ['blue'] as const).filter((side) =>
     players[side].keys === allKeys && samePoint(players[side].position, round.maze.exit))

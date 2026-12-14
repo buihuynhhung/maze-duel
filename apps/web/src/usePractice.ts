@@ -82,7 +82,7 @@ export function usePractice(initialDifficulty: Difficulty) {
     clearInput()
     const next = makeRound(nextDifficulty, hasOpponent)
     current.current = next
-    bot.current = createBot(nextDifficulty)
+    bot.current = createBot(nextDifficulty, nextMode)
     seen.current.clear()
     currentMode.current = nextMode
     if (nextMode === 'fog') remember(next, 'blue', seen.current)

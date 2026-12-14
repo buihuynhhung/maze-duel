@@ -149,27 +149,40 @@ export function beforeMovement(round: Round, actions: TacticalActions, tick: num
   return state
 }
 
+/**
+ * A pickup goes to the player who steps onto it with a free slot. When both step onto it in the same tick,
+ * the copy goes to the player on whose half it was placed: even ids are the copies on blue's side, odd ids
+ * their orange mirrors.
+ */
+export function pickupWinner(item: Pickup, candidates: readonly Side[]): Side | undefined {
+  if (candidates.length <= 1) return candidates[0]
+  const home: Side = item.id % 2 === 0 ? 'blue' : 'orange'
+  return candidates.includes(home) ? home : undefined
+}
+
 export function afterMovement(round: Round, state: TacticalState | undefined, players: Round['players'], tick: number) {
   if (!state) return undefined
-  const moved = (round.hasOpponent ? sides : ['blue'] as const)
-    .filter((side) => !samePoint(players[side].position, round.players[side].position))
+  const active = round.hasOpponent ? sides : ['blue'] as const
+  const moved = active.filter((side) => !samePoint(players[side].position, round.players[side].position))
   for (const side of moved) {
     const position = players[side].position
     const trap = state.traps.find((entry) => entry.owner !== side && samePoint(entry.position, position))
-    if (trap) {
-      const actor = state.players[side]
-      const shielded = actor.effects.shield > tick
-      const effects = shielded ? { ...actor.effects, shield: 0 } : { ...actor.effects, slow: tick + ticks(state.config.slowMs) }
-      state = notify(updatePlayer({ ...state, traps: state.traps.filter((entry) => entry !== trap) }, side, { ...actor, effects }),
-        side, shielded ? 'shielded' : 'slowed')
-    }
-    const item = state.pickups.find((entry) => samePoint(entry.position, position))
-    const actor: TacticalPlayer = state.players[side]
-    const slot = actor.slots.indexOf(null)
-    if (!item || slot === -1 || moved.some((peer) => peer !== side && samePoint(players[peer].position, position) &&
-      state!.players[peer].slots.includes(null))) continue
+    if (!trap) continue
+    const actor = state.players[side]
+    const shielded = actor.effects.shield > tick
+    const effects = shielded ? { ...actor.effects, shield: 0 } : { ...actor.effects, slow: tick + ticks(state.config.slowMs) }
+    state = notify(updatePlayer({ ...state, traps: state.traps.filter((entry) => entry !== trap) }, side, { ...actor, effects }),
+      side, shielded ? 'shielded' : 'slowed')
+  }
+  for (const item of state.pickups) {
+    const current = state
+    const candidates = moved.filter((side) =>
+      samePoint(players[side].position, item.position) && current.players[side].slots.includes(null))
+    const side = pickupWinner(item, candidates)
+    if (!side) continue
+    const actor = state.players[side]
     const slots: [ItemKind | null, ItemKind | null] = [...actor.slots]
-    slots[slot] = item.kind
+    slots[actor.slots.indexOf(null)] = item.kind
     state = notify(updatePlayer({ ...state, pickups: state.pickups.filter((entry) => entry !== item) }, side, { ...actor, slots }),
       side, 'pickup', item.kind)
   }

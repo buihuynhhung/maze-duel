@@ -22,7 +22,7 @@ Máy chủ giữ phòng sáu ký tự, hai ghế và token nối lại ngẫu nh
 
 Máy chủ dùng `@maze-duel/core` để chạy mô phỏng 20 Hz và xác nhận Ready, chuyển động, chìa khóa, thời gian và kết quả. Mỗi input mang một hướng hoặc lệnh nhả phím, số thứ tự và số ván. Server kiểm tra ghế, schema, giới hạn tần suất, số ván và thứ tự. Hướng đang giữ cần heartbeat, hết hạn sau 400 ms. Chạm phím ngắn được giữ tối đa đến lần di chuyển hợp lệ kế tiếp. Cả hai người nhận cùng kết quả server. Snapshot định kỳ dùng sự kiện volatile. Sự kiện vào phòng, tạo bản đồ và đổi trạng thái dùng hàng đợi thông thường của Socket.IO. Khi vào lại phòng, server gửi snapshot đầy đủ. Bản đồ công khai được truyền khi bắt đầu đếm ngược và khi vào lại phòng. Seed giữ trên máy chủ.
 
-Phaser nội suy cả hai nhân vật. Client dự đoán tối đa một ô của người chơi local trong khi chờ server xác nhận input rồi cập nhật theo vị trí server. HUD và kết quả luôn dùng snapshot. Ping đo vòng khứ hồi và giúp đồng bộ đồng hồ hiển thị khi nối lại.
+Phaser nội suy cả hai nhân vật theo thời gian thực của bước gần nhất, nên tăng tốc và làm chậm vẫn mượt. Client dự đoán tối đa một ô của người chơi local trong khi chờ server xác nhận input rồi cập nhật theo vị trí server. HUD và kết quả luôn dùng snapshot. Ping đo vòng khứ hồi và giúp đồng bộ đồng hồ hiển thị khi nối lại.
 
 Trận đi qua `WAITING`, `READY`, `COUNTDOWN`, `PLAYING` và `ROUND_END`. `RECONNECTING` giữ nguyên tick ván khi còn lượt tạm dừng, rồi đếm ngược 3 giây khi hai ghế kết nối lại. Mỗi ghế có một lượt tạm dừng trên mỗi ván. `CANCELLED` ghi nhận hết hạn nối lại hoặc chủ động rời phòng trong ván giao hữu.
 

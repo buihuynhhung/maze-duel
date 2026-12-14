@@ -128,4 +128,19 @@ describe('luật ván luyện tập', () => {
       expect(round.result).toEqual({ winner: 'orange', reason: 'exit' })
     }
   })
+
+  it.each(['easy', 'normal', 'hard'] as Difficulty[])('bot %s trong sương mù chỉ dùng ô đã thấy nhưng vẫn về đích', (difficulty) => {
+    for (const seed of [0, 8, 213, 4242, 90001]) {
+      const maze = generateMaze(difficulty, seed)
+      const full = createBot(difficulty)
+      const fog = createBot(difficulty, 'fog')
+      let clear = startRound(createRound(maze, true, 600))
+      while (clear.phase !== 'ROUND_END') clear = advanceRound(clear, { orange: full(clear) })
+      let blind = startRound(createRound(maze, true, 600))
+      while (blind.phase !== 'ROUND_END') blind = advanceRound(blind, { orange: fog(blind) })
+      expect(blind.result).toEqual({ winner: 'orange', reason: 'exit' })
+      // Without sight of the board it cannot beat the route of a bot that sees everything.
+      expect(blind.tick).toBeGreaterThanOrEqual(clear.tick)
+    }
+  })
 })

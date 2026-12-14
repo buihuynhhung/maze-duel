@@ -143,9 +143,10 @@ export function tournamentApi(accounts: AccountStore, store: TournamentStore, op
     response.status(201).json({ id })
   })
   api.patch('/organizer/tournaments/:id/registrations/:userId', (request, response) => {
-    required(request, true)
+    const actor = required(request, true)
     const form = parse(decision, request.body)
-    store.decide(parse(idSchema, request.params.id), parse(idSchema, request.params.userId), form.status, form.seed)
+    store.decide(parse(idSchema, request.params.id), parse(idSchema, request.params.userId), form.status, form.seed,
+      actor.id, operationTime())
     response.json(null)
   })
   api.post('/organizer/tournaments/:id/draw', (request, response) => {
@@ -154,9 +155,10 @@ export function tournamentApi(accounts: AccountStore, store: TournamentStore, op
     response.json(null)
   })
   api.patch('/organizer/matches/:id/schedule', (request, response) => {
-    required(request, true)
+    const actor = required(request, true)
     const form = parse(schedule, request.body)
-    store.schedule(parse(idSchema, request.params.id), form.scheduledAt === null ? null : Date.parse(form.scheduledAt))
+    store.schedule(parse(idSchema, request.params.id), form.scheduledAt === null ? null : Date.parse(form.scheduledAt),
+      actor.id, operationTime())
     response.json(null)
   })
   api.get('/matches/:id/watch', (request, response) => {

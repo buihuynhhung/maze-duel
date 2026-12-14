@@ -6,13 +6,15 @@ const boardSize = 700
 const sideColor = { blue: 0x48d4ff, orange: 0xff8b52 }
 const tint = { blue: 0x123649, orange: 0x45271c }
 const itemColor = { radar: 0xa88cff, speed: 0x5affc7, trap: 0xffbb6f, shield: 0x83c4ff }
-type Motion = { point: Point; from: Point; to: Point; position: Point; start: number }
+type Motion = { point: Point; from: Point; to: Point; position: Point; start: number; duration: number }
 
 export function mountBoard(parent: HTMLElement, readRound: () => BoardState, onReady: () => void) {
   const { maze } = readRound()
   const tile = boardSize / maze.size
   const center = (p: Point) => ({ x: (p.x + 0.5) * tile, y: (p.y + 0.5) * tile })
   const motion: Partial<Record<Side, Motion>> = {}
+  const baseStep = moveTicks * tickMs
+  const minimumStep = tickMs * 1.5
 
   class MazeScene extends Phaser.Scene {
     private actors!: Phaser.GameObjects.Graphics
@@ -145,14 +147,19 @@ export function mountBoard(parent: HTMLElement, readRound: () => BoardState, onR
           continue
         }
         const initial = center(player.position)
-        const sprite = motion[side] ??= { point: player.position, from: initial, to: initial, position: initial, start: time }
+        const sprite = motion[side] ??= { point: player.position, from: initial, to: initial, position: initial, start: time, duration: baseStep }
         if (!samePoint(sprite.point, player.position)) {
+          // Glide for as long as the last step actually took, so a boost or a slow keeps the motion smooth.
+          // After a pause, or a jump of more than one cell, fall back to the normal step time.
+          const interval = time - sprite.start
+          const adjacent = Math.abs(sprite.point.x - player.position.x) + Math.abs(sprite.point.y - player.position.y) === 1
+          sprite.duration = adjacent && interval < baseStep * 2.2 ? Math.max(minimumStep, interval * 0.95) : baseStep * 0.82
           sprite.point = player.position
-          sprite.from = sprite.position
           sprite.to = center(player.position)
+          sprite.from = adjacent ? sprite.position : sprite.to
           sprite.start = time
         }
-        const blend = Math.min(1, (time - sprite.start) / (moveTicks * tickMs * 0.82))
+        const blend = Math.min(1, (time - sprite.start) / sprite.duration)
         const x = Phaser.Math.Linear(sprite.from.x, sprite.to.x, blend)
         const y = Phaser.Math.Linear(sprite.from.y, sprite.to.y, blend)
         sprite.position = { x, y }

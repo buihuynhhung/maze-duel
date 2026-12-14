@@ -1,4 +1,4 @@
-import { ArrowRight, ArrowUp, BookOpen, Gamepad2, KeyRound, Keyboard, Maximize, Play, ScanLine, Timer } from 'lucide-react'
+import { ArrowRight, ArrowUp, BookOpen, Gamepad2, KeyRound, Keyboard, Maximize, Play, ScanLine, Timer, Trophy, UserRound } from 'lucide-react'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { sizes } from '@maze-duel/core'
 import type { Difficulty } from '@maze-duel/core'
@@ -10,6 +10,7 @@ const practiceLink = '#/luyen-tap'
 const friendlyLink = '#/giao-huu'
 const tournamentLink = '#/giai-dau'
 const guideLink = '#/huong-dan'
+const accountLink = '#/tai-khoan'
 const difficultyLink = (difficulty: Difficulty) => `${practiceLink}?do-kho=${difficulty}`
 const Friendly = lazy(() => import('./Friendly').then((module) => ({ default: module.Friendly })))
 const Tournament = lazy(() => import('./TournamentScreen').then((module) => ({ default: module.TournamentScreen })))
@@ -59,9 +60,8 @@ function Header({ page }: { page: ReturnType<typeof readPage>['page'] }) {
           <a className={page === 'tournament' || page === 'match' ? 'active' : undefined} aria-current={page === 'tournament' ? 'page' : undefined} href={tournamentLink}>Giải đấu</a>
           <a className={page === 'guide' ? 'active' : undefined} aria-current={page === 'guide' ? 'page' : undefined} href={guideLink}>{vi.nav.guide}</a>
         </nav>
-        <a className="btn btn-header" href={page === 'practice' ? guideLink : practiceLink}>
-          {page === 'practice' ? <BookOpen size={16} /> : <Gamepad2 size={17} />}
-          {page === 'practice' ? 'Luật chơi' : 'Vào luyện tập'}
+        <a className="btn btn-header" href={accountLink} aria-current={page === 'account' ? 'page' : undefined}>
+          <UserRound size={16} /> Tài khoản
         </a>
       </div>
     </header>
@@ -86,10 +86,10 @@ function Home() {
           <span className="hero-tag"><i /> GAMESHOW CÔNG ĐOÀN</span>
           <h1 id="hero-title">MAZE <em>DUEL</em></h1>
           <p className="hero-subtitle">{vi.tagline}</p>
-          <p className="hero-description">Tìm đường, thu thập ba chìa khóa và cán đích.<br className="wide-break" /> Luyện tập một mình hoặc thử sức với bot.</p>
+          <p className="hero-description">Tìm đường, thu thập ba chìa khóa và cán đích.<br className="wide-break" /> Luyện tập với bot, đấu giao hữu hoặc tranh tài trong giải.</p>
           <div className="hero-actions flex flex-wrap items-center">
             <a className="btn btn-primary" href={practiceLink}><Play size={17} fill="currentColor" /> Chơi luyện tập <ArrowRight className="cta-arrow" size={17} /></a>
-            <a className="btn btn-outline" href={guideLink}><BookOpen size={17} /> Xem hướng dẫn</a>
+            <a className="btn btn-outline" href={tournamentLink}><Trophy size={17} /> Xem giải đấu</a>
           </div>
         </div>
       </section>
