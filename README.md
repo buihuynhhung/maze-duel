@@ -4,7 +4,7 @@ Maze Duel có chế độ luyện tập solo, đấu với bot, giao hữu 1vs1 
 
 ## Chạy trên Windows hoặc Linux
 
-Cài Node.js 22.13 trở lên và npm. Tại thư mục dự án, chạy:
+Cài Node.js 22.13 trở lên và npm. Bản phát hành và CI dùng Node.js 26, nhánh LTS đang hoạt động; Node.js 22 vẫn chạy được nhưng sẽ hết hỗ trợ vào tháng 4/2027. Tại thư mục dự án, chạy:
 
 ```sh
 npm ci
@@ -28,7 +28,13 @@ Khi thử trên một máy, dùng hai trình duyệt hoặc hai phiên duyệt w
 npm run admin:create -- organizer@example.com "Ban tổ chức"
 ```
 
-Đăng nhập vào **Giải đấu**, chọn **Tạo giải đấu**, cấu hình BO theo vòng rồi mở đăng ký. Người chơi tự tạo tài khoản và đăng ký. Ban tổ chức dùng **Duyệt đăng ký** để xét duyệt, nhập hạt giống nếu cần và bốc thăm. Tab **Lịch thi đấu** cho phép xếp lịch trước khi trận bắt đầu. Người đã được xếp cặp thấy nút **Vào trận** khi đến giờ. Nếu chưa xếp lịch, nút có hiệu lực khi đủ hai ghế.
+Người chơi đổi mật khẩu tại **Tài khoản**; các thiết bị khác của tài khoản bị đăng xuất. Server không gửi email, nên mật khẩu bị quên do người quản trị máy chủ đặt lại: đặt `MAZE_NEW_PASSWORD` rồi chạy lệnh dưới đây. Mọi phiên của tài khoản đó bị đăng xuất.
+
+```sh
+npm run admin:password -- player@example.com
+```
+
+Đăng nhập vào **Giải đấu**, chọn **Tạo giải đấu**, cấu hình BO theo vòng rồi mở đăng ký. Người chơi tự tạo tài khoản và đăng ký, và có thể **Rút đăng ký** trước khi bốc thăm. Trước khi bốc thăm, ban tổ chức có thể sửa hoặc xóa giải trong **Duyệt đăng ký**. Ban tổ chức dùng **Duyệt đăng ký** để xét duyệt, nhập hạt giống nếu cần và bốc thăm. Tab **Lịch thi đấu** cho phép xếp lịch trước khi trận bắt đầu. Người đã được xếp cặp thấy nút **Vào trận** khi đến giờ. Nếu chưa xếp lịch, nút có hiệu lực khi đủ hai ghế.
 
 Trong từng giải, tài khoản ban tổ chức có mục **Điều hành** để tạm dừng, tiếp tục, đấu lại ván, mở ván phụ, xử thắng hoặc hủy kết quả mới nhất. Mọi quyết định cần lý do và có thể đối chiếu tại **Nhật ký audit**. Nhật ký cũng ghi việc duyệt hoặc từ chối đăng ký, bốc thăm, xếp lịch, đổi cấu hình và các trận hết hạn kết nối lại. Từ màn điều hành có thể mở **Phát lại** để tua ván, tải dữ liệu replay hoặc **Xuất CSV** để lấy kết quả giải.
 
@@ -115,7 +121,7 @@ npm start
 
 Trên Linux, dùng `npx playwright install --with-deps chromium` nếu máy thiếu thư viện trình duyệt. Để chạy hai tiến trình Chrome và Edge đã cài, đặt `PLAYWRIGHT_CHANNEL=chrome` và `PLAYWRIGHT_PEER_CHANNEL=msedge`. Với PowerShell, đặt biến bằng `$env:PLAYWRIGHT_CHANNEL = 'chrome'` và `$env:PLAYWRIGHT_PEER_CHANNEL = 'msedge'`.
 
-`npm run test:load` khởi động một server cục bộ với SQLite tạm. Phép đo tạo 10 trận chính thức trên bản đồ khó sương mù, gửi điều khiển từ 20 socket WebSocket và lấy luồng trễ 30 giây từ 30 phiên HTTP trong 60 giây. Kết quả JSON ghi môi trường, lỗi, p95 vòng khứ hồi, khoảng cách giữa các snapshot và thời gian đáp ứng khán giả. Các ngưỡng của ca kiểm thử nằm trong [tests/load.ts](tests/load.ts).
+`npm run test:load` khởi động một server cục bộ với SQLite tạm. Phép đo tạo 10 trận chính thức trên bản đồ khó sương mù, gửi điều khiển từ 20 socket WebSocket và nhận luồng trễ 30 giây trên 30 socket khán giả trong 60 giây. Kết quả JSON ghi môi trường, lỗi, p95 vòng khứ hồi, khoảng cách giữa các snapshot, kích thước snapshot trung bình, thời gian vào xem và khoảng cách giữa các khung hình khán giả. Các ngưỡng của ca kiểm thử nằm trong [tests/load.ts](tests/load.ts).
 
 Để đo lại với cả máy phát tải và máy chủ cùng bị giới hạn ở 2 CPU và 1.400 MiB, chạy từ thư mục dự án trên Linux.
 
@@ -126,7 +132,7 @@ docker run --rm --cpus=2 --memory=1400m --network none \
   maze-duel-load npm run test:load
 ```
 
-Build đặt tại `apps/web/dist/`. `npm start` phục vụ bản build và Socket.IO trên [cổng 3001](http://127.0.0.1:3001/). Đặt `HOST` để cấu hình địa chỉ lắng nghe, mặc định là `127.0.0.1`. Phòng và kết quả giao hữu nằm trong bộ nhớ và hết hiệu lực khi máy chủ khởi động lại. Nhạc phòng chờ và hiệu ứng được tổng hợp bằng Web Audio. Font, hình minh họa và thư viện được phục vụ trực tiếp cùng ứng dụng.
+Build đặt tại `apps/web/dist/`. `npm start` phục vụ bản build và Socket.IO trên [cổng 3001](http://127.0.0.1:3001/). Đặt `HOST` để cấu hình địa chỉ lắng nghe, mặc định là `127.0.0.1`. Phòng giao hữu nằm trong bộ nhớ và mất khi máy chủ khởi động lại. Kết quả các ván giao hữu đã xong được lưu trong SQLite cho lịch sử và bảng xếp hạng. Nhạc phòng chờ và hiệu ứng được tổng hợp bằng Web Audio. Font, hình minh họa và thư viện được phục vụ trực tiếp cùng ứng dụng.
 
 ## Hình minh họa trang chủ
 

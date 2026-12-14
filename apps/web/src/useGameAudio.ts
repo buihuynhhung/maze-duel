@@ -3,11 +3,11 @@ import { secondsRemaining } from '@maze-duel/core'
 import type { RoundFrame, Side } from '@maze-duel/core'
 import { createSound } from './sound'
 
-export function useGameAudio(lobby: boolean, frame: RoundFrame | null, roundNumber: number, side: Side) {
+export function useGameAudio(lobby: boolean, frame: Omit<RoundFrame, 'fog'> | null, roundNumber: number, side: Side) {
   const [sound] = useState(createSound)
   const [muted, setMuted] = useState(false)
   const [volume, setVolume] = useState(45)
-  const [seen] = useState(() => ({ frame: null as RoundFrame | null, round: 0, event: 0 }))
+  const [seen] = useState(() => ({ frame: null as Omit<RoundFrame, 'fog'> | null, round: 0, event: 0 }))
 
   useEffect(() => {
     window.addEventListener('pointerdown', sound.enable)

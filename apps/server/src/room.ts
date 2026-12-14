@@ -1,16 +1,19 @@
 import { randomBytes, randomInt } from 'node:crypto'
 import {
-  advanceRound, countdownTicks, createRound, createTactics, defaultSeconds, generateTacticalMaze, inputLeaseMs,
+  advanceRound, countdownTicks, createRound, createTactics, defaultSeconds, diffFog, generateTacticalMaze, inputLeaseMs,
   projectRound, reconnectMs, remember, sides, startRound, tickMs,
 } from '@maze-duel/core'
 import type {
-  ActionInput, AdminAction, Broadcast, Difficulty, Direction, MoveInput, OfficialRoom, ReplayStatus, RoomPhase,
-  RoomSnapshot, Round, Seat, Series, Session, Side, TacticalAction, ViewMode,
+  ActionInput, AdminAction, Broadcast, Difficulty, Direction, FogWire, MoveInput, OfficialRoom, ReplayStatus, RoomPhase,
+  RoomSnapshot, Round, Seat, Series, Session, Side, TacticalAction, ViewMode, WireFrame,
 } from '@maze-duel/core'
 import { broadcastFrame, publicLayout, ReplayRecorder } from './replays'
+import type { FriendlyGame } from './friendly-store'
 
 type Member = Seat & {
   token: string
+  /** The signed-in account of a friendly player, for their history; null for guests. */
+  accountId: string | null
   socketId: string | null
   disconnectedAt: number
   pauseUsed: boolean
@@ -45,7 +48,10 @@ export class Room {
   private recording: ReplayRecorder | null = null
   private cancelled: RoomSnapshot['cancelled'] = null
   private review: PendingReview | null = null
+  private friendlyLogged = 0
   private readonly explored = { blue: new Set<number>(), orange: new Set<number>() }
+  /** The last fog each player was sent, so publishes only carry the cells that changed. */
+  private readonly fogSent: Partial<Record<Side, { version: number; cells: string }>> = {}
 
   constructor(
     readonly code: string, readonly difficulty: Difficulty, readonly mode: ViewMode = 'full', readonly official?: OfficialRoom,
@@ -56,6 +62,19 @@ export class Room {
   get pendingResult() {
     return this.official && this.round?.result && this.official.series.games < this.number
       ? { number: this.number, result: this.round.result } : null
+  }
+
+  /** A friendly game that ended and is not yet in the friendly history. */
+  get pendingFriendly(): FriendlyGame | null {
+    const result = this.round?.result
+    if (this.official || !result || this.number <= this.friendlyLogged) return null
+    const seat = (side: Side) => ({ name: this.members[side]?.name ?? (side === 'blue' ? 'Xanh' : 'Cam'), accountId: this.members[side]?.accountId ?? null })
+    return { code: this.code, number: this.number, difficulty: this.difficulty, mode: this.mode, result,
+      seats: { blue: seat('blue'), orange: seat('orange') } }
+  }
+
+  markFriendlyLogged(number: number) {
+    this.friendlyLogged = Math.max(this.friendlyLogged, number)
   }
 
   /** An official game that timed out waiting for a reconnection and still has to be handed to the organizers. */
@@ -116,9 +135,9 @@ export class Room {
     return { code: this.code, token: member.token, side }
   }
 
-  private occupy(side: Side, name: string, socketId: string) {
+  private occupy(side: Side, name: string, socketId: string, accountId: string | null = null) {
     const member: Member = {
-      name, token: randomBytes(32).toString('base64url'), socketId,
+      name, accountId, token: randomBytes(32).toString('base64url'), socketId,
       connected: true, ready: false, disconnectedAt: 0, pauseUsed: false,
       receivedSeq: 0, ackSeq: 0, direction: null, queued: null, leaseUntil: 0,
       action: undefined, actionSeq: 0,
@@ -127,12 +146,12 @@ export class Room {
     return this.session(side, member)
   }
 
-  join(name: string, socketId: string): Session | null {
+  join(name: string, socketId: string, accountId: string | null = null): Session | null {
     const side = sides.find((candidate) => !this.members[candidate])
     if (this.official || !side || this.active()) return null
     this.round = null
     this.cancelled = null
-    return this.occupy(side, name, socketId)
+    return this.occupy(side, name, socketId, accountId)
   }
 
   joinOfficial(accountId: string, socketId: string, now: number) {
@@ -143,7 +162,7 @@ export class Room {
       const resumed = this.resume(member.token, socketId, now)
       if (resumed || this.active()) return resumed
     } else if (this.active()) return null
-    return { session: this.occupy(side, this.official.seats[side].name, socketId), previousSocket: null }
+    return { session: this.occupy(side, this.official.seats[side].name, socketId, accountId), previousSocket: null }
   }
 
   resume(token: string, socketId: string, now: number) {
@@ -394,14 +413,32 @@ export class Room {
     return true
   }
 
-  snapshot(now: number, includeLayout = false, viewer: Side = 'blue'): RoomSnapshot {
+  /**
+   * `fog: 'delta'` is for the ordered stream of publishes to a connected player; every other reply carries the
+   * whole fog so the client can start over from it.
+   */
+  private wireFog(viewer: Side, view: { size: number; cells: string }, full: boolean): FogWire {
+    const last = this.fogSent[viewer]
+    if (last?.cells === view.cells) return full ? { size: view.size, version: last.version, cells: last.cells } : { size: view.size, version: last.version }
+    const version = (last?.version ?? 0) + 1
+    const changes = !full && last ? diffFog(last.cells, view.cells) : null
+    this.fogSent[viewer] = { version, cells: view.cells }
+    return changes && last ? { size: view.size, version, from: last.version, changes } : { size: view.size, version, cells: view.cells }
+  }
+
+  snapshot(now: number, includeLayout = false, viewer: Side = 'blue', fog: 'full' | 'delta' = 'full'): RoomSnapshot {
     const seat = (side: Side): Seat | null => {
       const member = this.members[side]
       return member && {
         name: member.name, connected: member.connected, ready: member.ready, ...(side === viewer && { ackSeq: member.ackSeq }),
       }
     }
-    const frame = this.round && projectRound(this.round, viewer, this.mode, this.explored[viewer])
+    const projected = this.round && projectRound(this.round, viewer, this.mode, this.explored[viewer])
+    let frame: WireFrame | null = null
+    if (projected) {
+      const { fog: view, ...rest } = projected
+      frame = view ? { ...rest, fog: this.wireFog(viewer, view, fog === 'full') } : rest
+    }
     const maze = this.round?.maze
     return {
       code: this.code, difficulty: this.difficulty, mode: this.mode, phase: this.phase, revision: this.revision,

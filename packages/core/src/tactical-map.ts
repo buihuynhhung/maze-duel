@@ -92,6 +92,14 @@ export function validateTacticalMap(maze: Maze, layout: TacticalLayout) {
     allCorridorsReachable(maze, layout.doors.map((door) => door.position))
 }
 
+/** Rebuilds the board of a game from the seed of the maze it used (`Maze.seed`, not the room's draw). */
+export function tacticalMazeFromSeed(difficulty: Difficulty, mazeSeed: number) {
+  const maze = generateMaze(difficulty, mazeSeed)
+  const layout = makeLayout(maze)
+  if (!layout || !validateTacticalMap(maze, layout)) throw new Error('Seed không tạo được bản đồ chiến thuật hợp lệ.')
+  return { maze, layout }
+}
+
 export function generateTacticalMaze(difficulty: Difficulty, seed: number) {
   for (let attempt = 0; attempt < 32; attempt++) {
     const maze = generateMaze(difficulty, (seed + Math.imul(attempt, 0x9e3779b9)) >>> 0)

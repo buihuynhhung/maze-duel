@@ -52,6 +52,9 @@ export type Broadcast = {
   frame: BroadcastFrame
 }
 export type SpectatorView = { delay: number; broadcast: Broadcast | null }
+/** Pushed to spectators: the whole broadcast when a round begins or a viewer may lack its layout, otherwise only the frame. */
+export type WatchUpdate = { matchId: string } & ({ broadcast: Broadcast } | { roundNumber: number; frame: BroadcastFrame })
+export type WatchReply = { ok: true; value: SpectatorView } | { ok: false; error: string }
 export type ReplayStatus = 'finished' | 'aborted' | 'voided'
 export type ReplaySummary = {
   id: string

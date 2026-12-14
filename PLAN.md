@@ -1,6 +1,6 @@
 # Kế hoạch triển khai Maze Duel
 
-Workspace ban đầu trống. Dự án dùng npm workspaces để chạy trên Windows và Linux. Từ Phase 4, ứng dụng yêu cầu Node.js 22.13 trở lên để dùng SQLite tích hợp. Trình duyệt dùng React, TypeScript, Vite và Phaser 3. Phase 1 chạy độc lập trong trình duyệt.
+Workspace ban đầu trống. Dự án dùng npm workspaces để chạy trên Windows và Linux. Từ Phase 4, ứng dụng yêu cầu Node.js 22.13 trở lên để dùng SQLite tích hợp. Trình duyệt dùng React, TypeScript, Vite và Phaser 3 (sau này thay bằng Canvas 2D). Phase 1 chạy độc lập trong trình duyệt.
 
 | Giai đoạn | Kết quả cần có | Kiểm tra trước khi chuyển giai đoạn |
 | --- | --- | --- |

@@ -45,3 +45,37 @@ it('xếp hàng các lượt băm mật khẩu đồng thời thay vì từ ch�
   const results = await Promise.all(Array.from({ length: 10 }, () => login('mai@example.test', password)))
   expect(results.map((result) => result.status)).toEqual(Array(10).fill(200))
 }, 30_000)
+
+it('đổi mật khẩu khi nhập đúng mật khẩu cũ, giữ phiên hiện tại và đăng xuất phiên khác', async () => {
+  const password = 'mat-khau-maze-test'
+  const next = 'mat-khau-moi-maze-01'
+  await accounts.create('Mai', 'mai@example.test', password)
+  const cookie = async () => (await login('mai@example.test', password)).headers.get('set-cookie')!.split(';')[0]
+  const here = await cookie()
+  const elsewhere = await cookie()
+  const me = async (session: string) => (await (await fetch(`${base}/auth/me`, { headers: { cookie: session } })).json()) as { email: string } | null
+  const change = (current: string) => fetch(`${base}/auth/password`, {
+    method: 'POST', headers: { 'content-type': 'application/json', cookie: here }, body: JSON.stringify({ current, password: next }),
+  })
+  expect((await change('khong-dung-mat-khau')).status).toBe(403)
+  expect(await me(elsewhere)).toMatchObject({ email: 'mai@example.test' })
+  expect((await change(password)).status).toBe(200)
+  expect(await me(here)).toMatchObject({ email: 'mai@example.test' })
+  expect(await me(elsewhere)).toBeNull()
+  expect((await login('mai@example.test', password)).status).toBe(401)
+  expect((await login('mai@example.test', next)).status).toBe(200)
+  expect((await fetch(`${base}/auth/password`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ current: next, password }),
+  })).status).toBe(401)
+}, 30_000)
+
+it('đặt lại mật khẩu từ máy chủ và đăng xuất mọi phiên', async () => {
+  const password = 'mat-khau-maze-test'
+  const user = (await accounts.create('Mai', 'mai@example.test', password))!
+  const token = accounts.startSession(user.id)
+  expect(accounts.cachedAccount(token)?.id).toBe(user.id)
+  expect(await accounts.resetPassword('khong-co@example.test', 'mat-khau-moi-maze-01')).toBe(false)
+  expect(await accounts.resetPassword('mai@example.test', 'mat-khau-moi-maze-01')).toBe(true)
+  expect(accounts.cachedAccount(token)).toBeNull()
+  expect(await accounts.authenticate('mai@example.test', 'mat-khau-moi-maze-01')).toMatchObject({ id: user.id })
+}, 30_000)

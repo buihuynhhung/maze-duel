@@ -1,6 +1,10 @@
 import { ArrowLeft, Download, Maximize2, Pause, Play, Radio } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { BoardState, BroadcastFrame, PublicMaze, ReplaySummary, ReplayView, Side, SpectatorView } from '@maze-duel/core'
+import { io } from 'socket.io-client'
+import type { Socket } from 'socket.io-client'
+import type {
+  BoardState, BroadcastFrame, ClientEvents, PublicMaze, ReplaySummary, ReplayView, ServerEvents, Side, SpectatorView,
+} from '@maze-duel/core'
 import { secondsRemaining } from '@maze-duel/core'
 import { MazeBoard } from './MazeBoard'
 import { api } from './tournament-api'
@@ -43,28 +47,67 @@ function PlaybackBoard({ frame, layout, names, roundNumber }: {
   )
 }
 
+type Watch = Socket<ServerEvents, ClientEvents>
+
 export function WatchScreen({ match, tournament }: { match: string; tournament: string }) {
   const [view, setView] = useState<SpectatorView | null>(null)
   const [error, setError] = useState('')
   useEffect(() => {
-    let active = true
-    let timer = 0
-    async function refresh() {
-      let interval = 300
-      try {
-        const next = await api<SpectatorView>(`/matches/${match}/watch`)
-        if (active) { setView(next); setError('') }
-      } catch (error) {
-        interval = 1250
-        if (active) {
-          setView(null)
-          setError((error as Error).message)
+    const channel: Watch = io({ transports: ['websocket', 'polling'], tryAllTransports: true })
+    let retry = 0
+    let closed = false
+    let finished = false
+    let round: number | null = null
+    let joining = false
+    // Frames are pushed by the server once they are old enough for the tournament's delay.
+    function join() {
+      window.clearTimeout(retry)
+      if (closed || finished || joining || !channel.connected) return
+      joining = true
+      channel.timeout(4000).emit('watch:join', { matchId: match }, (timeout, reply) => {
+        joining = false
+        if (closed) return
+        if (timeout) {
+          retry = window.setTimeout(join, 1500)
+          return
         }
-      }
-      if (active) timer = window.setTimeout(refresh, interval)
+        if (reply.ok) {
+          round = reply.value.broadcast?.roundNumber ?? null
+          setView(reply.value)
+          setError('')
+          return
+        }
+        setView(null)
+        setError(reply.error)
+        // Signing in or changing the bracket needs another visit; only a rate limit is worth retrying.
+        if (reply.error.includes('quá nhanh')) retry = window.setTimeout(join, 2500)
+        else finished = true
+      })
     }
-    void refresh()
-    return () => { active = false; window.clearTimeout(timer) }
+    channel.on('connect', join)
+    channel.on('watch:update', (update) => {
+      if (update.matchId !== match) return
+      if ('broadcast' in update) {
+        round = update.broadcast.roundNumber
+        setView((current) => current && { ...current, broadcast: update.broadcast })
+      } else if (update.roundNumber !== round) {
+        // A frame for a round whose layout we never saw: ask for the whole broadcast again.
+        join()
+      } else {
+        setView((current) => current?.broadcast ? { ...current, broadcast: { ...current.broadcast, frame: update.frame } } : current)
+      }
+    })
+    channel.on('watch:closed', (message) => {
+      finished = true
+      setView(null)
+      setError(message)
+    })
+    return () => {
+      closed = true
+      window.clearTimeout(retry)
+      channel.removeAllListeners()
+      channel.disconnect()
+    }
   }, [match])
 
   const show = view?.broadcast

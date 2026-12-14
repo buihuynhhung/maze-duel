@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
-  advanceRound, canPlaceTrap, createBot, createRound, createTactics, defaultSeconds, fogTerrain,
+  advanceRound, botAction, createBot, createRound, createTactics, defaultSeconds, fogTerrain,
   generateTacticalMaze, projectRound, remember, startRound, tickMs,
 } from '@maze-duel/core'
 import type { BoardState, Difficulty, Direction, Round, TacticalAction, ViewMode } from '@maze-duel/core'
@@ -12,14 +12,6 @@ const makeRound = (difficulty: Difficulty, hasOpponent: boolean): Round => {
   return createRound(maze, hasOpponent, defaultSeconds, createTactics(layout))
 }
 
-function botAction(round: Round): TacticalAction | undefined {
-  if (!round.hasOpponent || round.phase !== 'PLAYING' || !round.tactics) return
-  const actor = round.tactics.players.orange
-  if (actor.cooldownUntil > round.tick + 1) return
-  const slot = actor.slots.findIndex((item) => item && (item !== 'trap' || canPlaceTrap(round.maze, round.tactics!, round.players.orange.position)))
-  if (slot !== -1) return { kind: 'use', slot: slot === 0 ? 0 : 1 }
-}
-
 export function usePractice(initialDifficulty: Difficulty) {
   const [difficulty, setDifficulty] = useState(initialDifficulty)
   const [round, setRound] = useState(() => makeRound(initialDifficulty, false))
@@ -27,6 +19,7 @@ export function usePractice(initialDifficulty: Difficulty) {
   const [mode, setMode] = useState<ViewMode>('full')
   const current = useRef(round)
   const bot = useRef(createBot(initialDifficulty))
+  const itemBot = useRef((next: Round) => botAction(next, initialDifficulty, 'full'))
   const controls = useRef(new Map<string, Direction>())
   const queued = useRef<Direction | undefined>(undefined)
   const blocked = useRef(false)
@@ -83,6 +76,7 @@ export function usePractice(initialDifficulty: Difficulty) {
     const next = makeRound(nextDifficulty, hasOpponent)
     current.current = next
     bot.current = createBot(nextDifficulty, nextMode)
+    itemBot.current = (next: Round) => botAction(next, nextDifficulty, nextMode)
     seen.current.clear()
     currentMode.current = nextMode
     if (nextMode === 'fog') remember(next, 'blue', seen.current)
@@ -135,7 +129,7 @@ export function usePractice(initialDifficulty: Difficulty) {
         const queuedAction = action.current
         action.current = undefined
         const advanced = advanceRound(next, { blue: direction, orange: bot.current(next) }, {
-          blue: queuedAction, orange: botAction(next),
+          blue: queuedAction, orange: itemBot.current(next),
         })
         if (currentMode.current === 'fog' && next.players.blue.position !== advanced.players.blue.position) {
           remember(advanced, 'blue', seen.current)

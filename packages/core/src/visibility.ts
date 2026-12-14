@@ -100,3 +100,26 @@ export function fogTerrain(fog: NonNullable<RoundFrame['fog']>): BoardTerrain {
     cells: Array.from(fog.cells, (code) => code === '0' ? -1 : code === '2' || code === '4' ? 1 : 0),
   }
 }
+
+/** Fog codes that differ between two views of the same maze, as flat `[index, code, …]` pairs; null when a full copy is cheaper. */
+export function diffFog(previous: string, next: string): number[] | null {
+  if (previous.length !== next.length) return null
+  const changes: number[] = []
+  for (let i = 0; i < next.length; i++) {
+    if (previous[i] === next[i]) continue
+    // Each pair costs several characters of JSON, so past an eighth of the map the whole string is smaller.
+    if (changes.length >= next.length / 4) return null
+    changes.push(i, Number(next[i]))
+  }
+  return changes
+}
+
+export function applyFog(base: string, changes: readonly number[]) {
+  const cells = base.split('')
+  for (let i = 0; i + 1 < changes.length; i += 2) {
+    const index = changes[i]
+    if (!Number.isInteger(index) || index < 0 || index >= cells.length) throw new RangeError('fog index')
+    cells[index] = String(changes[i + 1])
+  }
+  return cells.join('')
+}

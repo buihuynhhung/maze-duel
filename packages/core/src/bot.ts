@@ -1,9 +1,10 @@
 import { directionNames, distancesFrom, gridBeforeExit, neighbor, optimalRoute, samePoint, shortestPath } from './maze'
 import type { Difficulty, Direction, Maze, Point } from './maze'
-import { cellIndex, withBlockedCells } from './tactical-map'
+import { cellIndex, manhattan, withBlockedCells } from './tactical-map'
 import { nearby } from './visibility'
 import type { ViewMode } from './visibility'
-import { doorPositions } from './tactics'
+import { canPlaceTrap, doorPositions } from './tactics'
+import type { Slot, TacticalAction } from './tactics'
 import { remainingKeys } from './round'
 import type { Round } from './round'
 
@@ -76,5 +77,72 @@ export function createBot(difficulty: Difficulty, mode: ViewMode = 'full') {
       observedPosition = position
     }
     return tick >= readyTick ? previousDirection : undefined
+  }
+}
+
+/** Shortest steps left to collect the remaining keys and reach the exit, or -1 when the route is cut. */
+function routeLength(maze: Maze, from: Point, remaining: readonly Point[]) {
+  const { distance } = optimalRoute(maze, from, remaining)
+  return Number.isFinite(distance) ? distance : -1
+}
+
+/**
+ * When the practice bot uses an item. On Easy it fires whatever it holds as soon as it can. From Normal up it
+ * keeps each item for its moment: a boost for a long stretch, a shield when an enemy trap is close, a trap on
+ * the cell the opponent is about to cross, and a radar in fog while no key is in sight. In fog it only reacts to
+ * what it can see, like a person.
+ */
+export function botAction(round: Round, difficulty: Difficulty, mode: ViewMode = 'full'): TacticalAction | undefined {
+  const tactics = round.tactics
+  if (!round.hasOpponent || round.phase !== 'PLAYING' || !tactics) return
+  const tick = round.tick + 1
+  const actor = tactics.players.orange
+  if (actor.cooldownUntil > tick) return
+  const { orange, blue } = round.players
+  const slots = actor.slots
+  const use = (slot: number): TacticalAction => ({ kind: 'use', slot: slot as Slot })
+  if (difficulty === 'easy') {
+    const slot = slots.findIndex((item) => item && (item !== 'trap' || canPlaceTrap(round.maze, tactics, orange.position)))
+    return slot === -1 ? undefined : use(slot)
+  }
+
+  const maze = withBlockedCells(round.maze, doorPositions(tactics, tick))
+  const visible = mode === 'fog' && actor.effects.radar <= round.tick
+    ? nearby(maze.size, orange.position, tactics.config.visionRadius) : null
+  const sees = (p: Point) => !visible || visible.has(cellIndex(p, maze.size))
+  const remaining = remainingKeys(maze, 'orange', orange)
+  const full = slots.every((item) => item !== null)
+
+  for (let slot = 0; slot < slots.length; slot++) {
+    const item = slots[slot]
+    if (!item) continue
+    if (item === 'speed' && actor.effects.speed <= round.tick) {
+      // Fog hides the route: while keys remain the way is long anyway; towards the exit, distance decides.
+      const left = mode === 'fog' ? remaining.length ? Infinity : manhattan(orange.position, maze.exit) : routeLength(maze, orange.position, remaining)
+      if (left >= 10 || (full && left > 3)) return use(slot)
+    }
+    if (item === 'shield' && actor.effects.shield <= round.tick) {
+      const threat = tactics.traps.some((trap) => trap.owner === 'blue' && sees(trap.position) && manhattan(trap.position, orange.position) <= 5)
+      const opponentArmed = sees(blue.position) && manhattan(blue.position, orange.position) <= 3 &&
+        tactics.players.blue.slots.includes('trap')
+      if (threat || opponentArmed) return use(slot)
+    }
+    if (item === 'trap' && canPlaceTrap(round.maze, tactics, orange.position)) {
+      if (sees(blue.position) && !samePoint(blue.position, orange.position)) {
+        // On the opponent's way to its next objective, a few steps ahead of it.
+        const left = remainingKeys(maze, 'blue', blue)
+        const target = optimalRoute(maze, blue.position, left).next
+        const way = shortestPath(left.length ? gridBeforeExit(maze) : maze, blue.position, target)
+        const at = way.findIndex((step) => samePoint(step, orange.position))
+        if (at >= 2) return use(slot)
+      }
+      // Everyone has to come to the centre in the end.
+      if (manhattan(orange.position, maze.exit) === 1 || (full && manhattan(orange.position, maze.exit) <= 3)) return use(slot)
+    }
+    if (item === 'radar' && actor.effects.radar <= round.tick) {
+      if (mode === 'full') return use(slot)
+      const spotted = remaining.some((key) => sees(key))
+      if (remaining.length && !spotted) return use(slot)
+    }
   }
 }

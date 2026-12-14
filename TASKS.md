@@ -155,3 +155,23 @@
 - [x] Audit cho duyệt hoặc từ chối đăng ký và xếp lịch. Nhật ký hiển thị đúng nhãn cho hết hạn kết nối lại.
 - Đã kiểm tra lại và không sửa: dự đoán chuyển động trong Sương mù không thể đi xuyên cổng đang khóa, vì ô kề luôn nằm trong tầm nhìn nên vị trí cổng luôn được gửi khi cần.
 - Vitest đạt 116 ca. Playwright đạt 7 ca.
+
+## Bảo trì · Đợt 4
+
+- [x] Bỏ Phaser, vẽ bàn chơi bằng Canvas 2D. Chunk `board` giảm từ 1.198 KB (320 KB gzip) xuống 5 KB (2,15 KB gzip), Vite hết cảnh báo kích thước. Canvas vẽ theo `devicePixelRatio` nên nét trên màn hình mật độ cao.
+- [x] Khán giả nhận khung hình qua Socket.IO (`watch:join`, `watch:update`, `watch:closed`) thay cho gọi HTTP mỗi 300 ms. Server chỉ gửi bản đồ khi bắt đầu ván, sau đó chỉ gửi khung hình. Tắt khán giả đóng luồng ngay.
+- [x] Snapshot sương mù chỉ mang các ô thay đổi theo phiên bản. Client tự xin bản đầy đủ bằng `room:sync` khi lỡ một snapshot volatile. Đo 1.200 tick khi người chơi đi liên tục: snapshot nhỏ hơn 19% (dễ), 32% (thường), 40% (khó), không lần nào lệch so với bản đầy đủ.
+- [x] Phép đo tải dùng socket khán giả: 0 mất kết nối, mỗi khán giả nhận ít nhất 106 khung hình PLAYING trong 60 giây, khoảng cách khung hình p95 301 ms.
+- Vitest đạt 119 ca. Playwright đạt 7 ca.
+
+
+## Bảo trì · Đợt 5
+
+- [x] Replay chỉ lưu seed, input, các lần chuyển giai đoạn và trạng thái cuối. Khung hình được mô phỏng lại khi xem và đối chiếu với trạng thái cuối; lệch thì báo 409 và vẫn tải được dữ liệu kỹ thuật. Replay Khó 180 giây giảm từ 41,1 KB xuống 15,8 KB (gzip), Dễ 60 giây từ 14,7 KB xuống 5,9 KB. Replay cũ có khung hình vẫn đọc được.
+- [x] Docker và CI dùng Node.js 26 (LTS đang hoạt động). `engines` vẫn cho phép Node.js 22.13 trở lên.
+- [x] Đổi mật khẩu tại trang Tài khoản, đăng xuất các thiết bị khác. Lệnh `admin:password` đặt lại mật khẩu bị quên và đăng xuất mọi phiên.
+- [x] Người chơi rút đăng ký khi giải còn mở. Ban tổ chức sửa cấu hình hoặc xóa giải trước khi bốc thăm; việc sửa và rút đăng ký có audit.
+- [x] Bot Trung bình và Khó giữ vật phẩm cho lúc có ích thay vì dùng ngay; bot Dễ giữ cách cũ.
+- [x] Lịch sử giao hữu trong trang Tài khoản và bảng xếp hạng giao hữu ở sảnh Giao hữu (migration 004).
+- Vitest đạt 130 ca. Playwright đạt 7 ca trên Node.js 26.
+- Còn hạn chế: không có email nên quên mật khẩu phải nhờ người quản trị; bảng xếp hạng vẫn có thể bị nâng bằng tài khoản phụ; bot chưa dùng công tắc cửa.

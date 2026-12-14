@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { countdownTicks, directionNames, neighbor, reconnectMs, tickMs, walkable } from '@maze-duel/core'
+import { applyFog, countdownTicks, directionNames, fogTerrain, neighbor, reconnectMs, tickMs, walkable } from '@maze-duel/core'
 import { Room } from './room'
 
 const start = 10_000
@@ -120,6 +120,42 @@ describe('phòng giao hữu do máy chủ điều hành', () => {
   })
 })
 
+describe('sương mù gửi theo phần thay đổi', () => {
+  it('chỉ gửi các ô đổi, giữ phiên bản khi không đổi và cho bản đầy đủ khi cần đồng bộ', () => {
+    const room = new Room('MZ3A7D', 'normal', 'fog')
+    room.join('Mai', 'a')
+    room.join('An', 'b')
+    room.setReady('blue', true)
+    room.setReady('orange', true)
+    for (let at = start + tickMs; at <= go; at += tickMs) room.advance(at)
+    const first = room.snapshot(go, false, 'blue', 'delta').round!.fog!
+    expect(first.cells).toBeDefined()
+    expect(room.snapshot(go, false, 'blue', 'delta').round!.fog).toEqual({ size: first.size, version: first.version })
+
+    const position = room.snapshot(go, false, 'blue').round!.own.position
+    const terrain = fogTerrain({ size: first.size, cells: first.cells! })
+    const direction = directionNames.find((value) => walkable(terrain, neighbor(position, value)))!
+    room.input('blue', { seq: 1, direction, roundNumber: 1 }, go)
+    room.advance(go + tickMs)
+    room.input('blue', { seq: 2, direction: null, roundNumber: 1 }, go + tickMs)
+    room.advance(go + tickMs * 2)
+    const moved = room.snapshot(go + tickMs * 2, false, 'blue', 'delta').round!
+    expect(moved.own.position).toEqual(neighbor(position, direction))
+    const patch = moved.fog!
+    expect(patch.cells).toBeUndefined()
+    expect(patch.from).toBe(first.version)
+    expect(patch.version).toBe(first.version + 1)
+    expect(patch.changes!.length).toBeGreaterThan(0)
+    expect(patch.changes!.length).toBeLessThan(first.cells!.length / 4)
+
+    const full = room.snapshot(go + tickMs * 2, true, 'blue').round!.fog!
+    expect(full.version).toBe(patch.version)
+    expect(applyFog(first.cells!, patch.changes!)).toBe(full.cells)
+    // The other player's copy is tracked on its own.
+    expect(room.snapshot(go + tickMs * 2, false, 'orange', 'delta').round!.fog!.cells).toBeDefined()
+  })
+})
+
 describe('thời gian nhàn rỗi của phòng giao hữu', () => {
   it('tính từ lần cuối người chơi thao tác, không tính lúc đang thi đấu', () => {
     const room = new Room('MZ3A7D', 'easy')
@@ -134,5 +170,24 @@ describe('thời gian nhàn rỗi của phòng giao hữu', () => {
     const begin = start + 90_000
     for (let at = begin + tickMs; at <= begin + countdownTicks * tickMs + 600_000; at += 1000) room.advance(at)
     expect(room.idleFor(begin + countdownTicks * tickMs + 600_000)).toBe(0)
+  })
+})
+
+describe('kết quả giao hữu cho lịch sử', () => {
+  it('báo một lần mỗi ván đã xong, kèm tài khoản nếu người chơi đăng nhập', () => {
+    const room = new Room('MZ3A7D', 'easy')
+    room.join('Mai', 'a', 'acc-mai')
+    room.join('Khách', 'b')
+    room.setReady('blue', true)
+    room.setReady('orange', true)
+    expect(room.pendingFriendly).toBeNull()
+    let at = start
+    while (!room.pendingFriendly && at < start + 200_000) room.advance(at += tickMs)
+    const game = room.pendingFriendly!
+    expect(game).toMatchObject({ number: 1, difficulty: 'easy', mode: 'full',
+      seats: { blue: { name: 'Mai', accountId: 'acc-mai' }, orange: { name: 'Khách', accountId: null } } })
+    expect(game.result.reason).toBe('tie')
+    room.markFriendlyLogged(1)
+    expect(room.pendingFriendly).toBeNull()
   })
 })

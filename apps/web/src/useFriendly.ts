@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { io } from 'socket.io-client'
 import type { Socket } from 'socket.io-client'
-import { fogTerrain, inputHeartbeatMs, nextPosition, roomCodePattern, tickMs } from '@maze-duel/core'
+import { applyFog, fogTerrain, inputHeartbeatMs, nextPosition, roomCodePattern, tickMs } from '@maze-duel/core'
 import type {
   BoardState, BoardTerrain, ClientEvents, CommandError, Difficulty, Direction, Entry, MoveInput,
   Reply, RoomSnapshot, ServerEvents, Session, TacticalAction, ViewMode,
@@ -67,12 +67,32 @@ export function useFriendly(requestedCode: string, matchId?: string) {
   const actionSeq = useRef(0)
   const sent = useRef<MoveInput | null>(null)
 
+  const fogCopy = useRef<{ code: string; version: number; cells: string } | null>(null)
+  const syncing = useRef(false)
+
   const apply = useCallback((snapshot: RoomSnapshot) => {
     const previous = live.current
     if (previous?.snapshot.code === snapshot.code && previous.snapshot.revision > snapshot.revision) return
     const previousMaze = previous?.snapshot.roundNumber === snapshot.roundNumber ? previous.maze : undefined
     const fog = snapshot.round?.fog
-    const maze = fog ? previousMaze?.fog === fog.cells ? previousMaze : fogTerrain(fog) : snapshot.layout ?? previousMaze
+    let maze = snapshot.layout ?? previousMaze
+    if (fog) {
+      const copy = fogCopy.current?.code === snapshot.code ? fogCopy.current : null
+      let cells: string | undefined
+      if (fog.cells !== undefined) cells = fog.cells
+      else if (copy?.version === fog.version) cells = copy.cells
+      else if (copy && fog.changes && copy.version === fog.from) {
+        try { cells = applyFog(copy.cells, fog.changes) } catch { cells = undefined }
+      }
+      if (cells === undefined) {
+        // A dropped update left our copy behind: keep showing it and ask for the whole map once.
+        maze = previousMaze
+        requestSync()
+      } else {
+        fogCopy.current = { code: snapshot.code, version: fog.version, cells }
+        maze = previousMaze?.fog === cells ? previousMaze : fogTerrain({ size: fog.size, cells })
+      }
+    }
     if (previous?.snapshot.phase === 'PLAYING' && snapshot.phase !== 'PLAYING') {
       controls.current.clear()
       sent.current = null
@@ -81,6 +101,17 @@ export function useFriendly(requestedCode: string, matchId?: string) {
     live.current = next
     setView(next)
   }, [])
+
+  function requestSync() {
+    const channel = channelRef.current
+    if (syncing.current || !channel?.connected) return
+    syncing.current = true
+    const code = sessionRef.current?.code
+    channel.timeout(2000).emit('room:sync', (timeout, result) => {
+      syncing.current = false
+      if (!timeout && result.ok && connected.current && result.value.code === code) apply(result.value)
+    })
+  }
 
   const adopt = useCallback((entry: Entry) => {
     if (sessionRef.current?.code !== entry.session.code) live.current = null

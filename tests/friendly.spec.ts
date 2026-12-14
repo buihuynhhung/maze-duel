@@ -1,22 +1,37 @@
 import { chromium, expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { cellIndex, directionNames, fogTerrain, gridBeforeExit, manhattan, neighbor, samePoint, shortestPath } from '@maze-duel/core'
-import type { Point, PublicMaze, RoomSnapshot } from '@maze-duel/core'
+import { applyFog, cellIndex, directionNames, fogTerrain, gridBeforeExit, manhattan, neighbor, samePoint, shortestPath } from '@maze-duel/core'
+import type { Point, PublicMaze, RoomSnapshot, RoundFrame } from '@maze-duel/core'
 
 const keys = { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' }
 
+type Seen = Omit<RoomSnapshot, 'round'> & { round: RoundFrame | null }
+
+/** Records published snapshots and rebuilds the fog from its changes, as the client does. */
 function snapshots(page: Page) {
-  let latest: RoomSnapshot | undefined
+  let latest: Seen | undefined
   let layout: PublicMaze | undefined
+  let fog: { version: number; cells: string } | undefined
+  let patches = 0
   page.on('websocket', (socket) => {
     socket.on('framereceived', ({ payload }) => {
       if (typeof payload !== 'string' || !payload.startsWith('42["room:snapshot",')) return
       const [, frame] = JSON.parse(payload.slice(2)) as [string, RoomSnapshot]
-      latest = frame
+      const wire = frame.round?.fog
+      if (wire?.cells !== undefined) fog = { version: wire.version, cells: wire.cells }
+      else if (wire?.changes && fog && fog.version === wire.from) {
+        fog = { version: wire.version, cells: applyFog(fog.cells, wire.changes) }
+        patches++
+      }
+      const round = frame.round && {
+        ...frame.round,
+        fog: wire && fog && fog.version === wire.version ? { size: wire.size, cells: fog.cells } : undefined,
+      }
+      latest = { ...frame, round }
       if (frame.layout) layout = frame.layout
     })
   })
-  return { latest: () => latest, layout: () => layout }
+  return { latest: () => latest, layout: () => layout, patches: () => patches }
 }
 
 async function step(page: Page, from: Point, to: Point) {
@@ -171,6 +186,9 @@ test('hai trình duyệt nhận tầm nhìn riêng, nhặt và dùng Radar có �
       position = next
     }
     await expect(host.getByRole('button', { name: 'Ô 1: Radar' })).toBeVisible()
+    // Moving sends only the fog cells that changed, and the rebuilt map stays readable.
+    expect(blue.patches()).toBeGreaterThan(0)
+    expect(blue.latest()?.round?.fog?.cells).toHaveLength(initial.fog!.size ** 2)
     await expect(host.getByText('Đã nhặt Radar.')).toBeVisible()
     const count = await soundCount()
     await host.keyboard.press('Digit1')

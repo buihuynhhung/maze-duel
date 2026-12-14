@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { createBot } from './bot'
+import { botAction, createBot } from './bot'
+import { generateTacticalMaze } from './tactical-map'
+import { canPlaceTrap, createTactics } from './tactics'
+import type { Inventory } from './tactics'
 import {
   directionNames, generateMaze, gridBeforeExit, neighbor, optimalRoute, samePoint, shortestPath, walkable,
 } from './maze'
@@ -142,5 +145,66 @@ describe('luật ván luyện tập', () => {
       // Without sight of the board it cannot beat the route of a bot that sees everything.
       expect(blind.tick).toBeGreaterThanOrEqual(clear.tick)
     }
+  })
+})
+
+describe('bot dùng vật phẩm', () => {
+  const tactical = (seed: number) => {
+    const { maze: board, layout } = generateTacticalMaze('normal', seed)
+    let round = startRound(createRound(board, true, 600, createTactics(layout)))
+    while (round.phase === 'COUNTDOWN') round = advanceRound(round)
+    return round
+  }
+  const holding = (round: Round, slots: Inventory, patch: Partial<Round['players']['orange']> = {}): Round => ({
+    ...round,
+    players: { ...round.players, orange: { ...round.players.orange, ...patch } },
+    tactics: { ...round.tactics!, players: { ...round.tactics!.players, orange: { ...round.tactics!.players.orange, slots } } },
+  })
+
+  it('giữ tăng tốc cho đoạn dài, Dễ thì dùng ngay', () => {
+    const round = tactical(5)
+    expect(botAction(holding(round, ['speed', null]), 'normal')).toEqual({ kind: 'use', slot: 0 })
+    const exit = round.maze.exit
+    const near = directionNames.map((direction) => neighbor(exit, direction)).find((p) => walkable(round.maze, p))!
+    const finishing = holding(round, ['speed', null], { position: near, keys: 7 })
+    expect(botAction(finishing, 'normal')).toBeUndefined()
+    expect(botAction(finishing, 'easy')).toEqual({ kind: 'use', slot: 0 })
+  })
+
+  it('bật khiên khi bẫy của đối thủ ở gần', () => {
+    const round = holding(tactical(5), [null, 'shield'])
+    expect(botAction(round, 'hard')).toBeUndefined()
+    const trapped: Round = { ...round, tactics: { ...round.tactics!, traps: [
+      { owner: 'blue', position: round.players.orange.position, expiresAt: round.tick + 500 },
+    ] } }
+    expect(botAction(trapped, 'hard')).toEqual({ kind: 'use', slot: 1 })
+  })
+
+  it('đặt bẫy trên đường đối thủ sắp đi, không đặt ở chỗ không ai qua', () => {
+    for (const seed of [5, 19, 77]) {
+      const round = tactical(seed)
+      const { blue } = round.players
+      const left = remainingKeys(round.maze, 'blue', blue)
+      const way = shortestPath(gridBeforeExit(round.maze), blue.position, optimalRoute(round.maze, blue.position, left).next)
+      const ahead = way.slice(2).find((p) => canPlaceTrap(round.maze, round.tactics!, p))!
+      expect(botAction(holding(round, ['trap', null], { position: ahead }), 'normal')).toEqual({ kind: 'use', slot: 0 })
+      expect(botAction(holding(round, ['trap', null]), 'normal')).toBeUndefined()
+    }
+  })
+
+  it('trận đủ vật phẩm: bot vẫn về đích và có dùng vật phẩm', () => {
+    let used = 0
+    for (const seed of [2, 9, 31, 404, 5150]) {
+      for (const mode of ['full', 'fog'] as const) {
+        const bot = createBot('hard', mode)
+        let round = tactical(seed)
+        while (round.phase !== 'ROUND_END') {
+          round = advanceRound(round, { orange: bot(round) }, { orange: botAction(round, 'hard', mode) })
+        }
+        expect(round.result).toEqual({ winner: 'orange', reason: 'exit' })
+        used += round.tactics!.events.orange.filter((event) => event.kind === 'used').length
+      }
+    }
+    expect(used).toBeGreaterThan(5)
   })
 })
