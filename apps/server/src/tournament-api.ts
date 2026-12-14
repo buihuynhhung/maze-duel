@@ -9,11 +9,13 @@ import { TournamentError } from './tournament-store'
 import type { TournamentStore } from './tournament-store'
 import { operationTime } from './administration'
 import type { Administration } from './administration'
+import type { FriendlyStore } from './friendly-store'
 import { clientAddress, firstParty, secureSession } from './http-security'
 import { AttemptLimiter, Gate, GateFullError } from './limits'
 
 const registration = z.strictObject({ name: nameSchema, email: emailSchema, password: passwordSchema })
 const login = z.strictObject({ email: emailSchema, password: passwordSchema })
+const passwordChange = z.strictObject({ current: passwordSchema, password: passwordSchema })
 const bestOf = z.union([z.literal(1), z.literal(3), z.literal(5)])
 const eventSchema = z.strictObject({
   title: z.string().trim().min(3).max(80), difficulty: z.enum(['easy', 'normal', 'hard']),
@@ -53,7 +55,7 @@ function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   return input.data
 }
 
-export function tournamentApi(accounts: AccountStore, store: TournamentStore, operations: Administration) {
+export function tournamentApi(accounts: AccountStore, store: TournamentStore, operations: Administration, friendly?: FriendlyStore) {
   const api = express.Router()
   const account = (request: Request) => accounts.account(cookieToken(request.headers.cookie))
   const required = (request: Request, organizer = false): Account => {
@@ -125,16 +127,47 @@ export function tournamentApi(accounts: AccountStore, store: TournamentStore, op
     failedPerAccount.clear(account)
     signedIn(request, response, user)
   })
+  api.post('/auth/password', async (request, response) => {
+    const user = required(request)
+    const form = parse(passwordChange, request.body)
+    const key = `password\n${user.id}`
+    const wait = failedPerAccount.retryAfter(key, Date.now())
+    if (wait) refuse(response, wait, 'Nhập sai mật khẩu hiện tại quá nhiều lần. Hãy thử lại sau.')
+    const token = cookieToken(request.headers.cookie)
+    if (!await hashed(response, () => accounts.changePassword(user.id, form.current, form.password, token))) {
+      failedPerAccount.hit(key, Date.now())
+      throw new TournamentError(403, 'Mật khẩu hiện tại chưa đúng.')
+    }
+    failedPerAccount.clear(key)
+    response.json(null)
+  })
   api.post('/auth/logout', (request, response) => {
     accounts.endSession(cookieToken(request.headers.cookie))
     response.clearCookie(sessionCookie, cookieOptions).json(null)
   })
+  api.get('/friendly/leaderboard', (_request, response) => response.json(friendly?.leaderboard() ?? []))
+  api.get('/friendly/history', (request, response) => response.json(friendly?.history(required(request).id) ?? []))
   api.get('/tournaments', (_request, response) => response.json(store.list()))
   api.get('/tournaments/:id', (request, response) =>
     response.json(store.detail(parse(idSchema, request.params.id), account(request), Date.now())))
   api.post('/tournaments/:id/register', (request, response) => {
     const user = required(request)
     store.register(parse(idSchema, request.params.id), user.id)
+    response.json(null)
+  })
+  api.delete('/tournaments/:id/register', (request, response) => {
+    const user = required(request)
+    store.withdraw(parse(idSchema, request.params.id), user.id, operationTime())
+    response.json(null)
+  })
+  api.put('/organizer/tournaments/:id', (request, response) => {
+    const actor = required(request, true)
+    store.edit(parse(idSchema, request.params.id), parse(eventSchema, request.body), actor, operationTime())
+    response.json(null)
+  })
+  api.delete('/organizer/tournaments/:id', (request, response) => {
+    required(request, true)
+    store.remove(parse(idSchema, request.params.id))
     response.json(null)
   })
   api.post('/organizer/tournaments', (request, response) => {

@@ -1,6 +1,5 @@
-import { ArrowLeft, ArrowRight, CalendarDays, GitFork, Medal, Settings2, Trophy, UsersRound } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CalendarDays, GitFork, Medal, Pencil, Settings2, Trash2, Trophy, UsersRound } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
 import { defaultFormats, sizes, stages } from '@maze-duel/core'
 import type { Account, BestOf, MatchView, Registration, TournamentSettings, TournamentStatus, TournamentSummary, TournamentView } from '@maze-duel/core'
 import { api } from './tournament-api'
@@ -20,38 +19,68 @@ const accountLink = (destination: string) => `#/tai-khoan?ve=${encodeURIComponen
 const scheduledText = (time: number | null) => time === null ? 'Chưa xếp lịch' : formatDate.format(time)
 type Run = (operation: () => Promise<unknown>) => Promise<void>
 
-function CreateTournament({ run, busy }: { run: Run; busy: boolean }) {
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const values = new FormData(event.currentTarget)
-    const forms = Object.fromEntries(stages.map((stage) => [stage, Number(values.get(stage)) as BestOf])) as TournamentSettings['formats']
-    await run(async () => {
-      const { id } = await api<{ id: string }>('/organizer/tournaments', 'POST', {
-        title: values.get('title'), difficulty: values.get('difficulty'), mode: values.get('mode'),
-        maxDraws: Number(values.get('maxDraws')), formats: forms,
+function TournamentForm({ initial, label, busy, submit }: {
+  initial?: TournamentSettings; label: string; busy: boolean; submit: (settings: TournamentSettings) => void
+}) {
+  return (
+    <form onSubmit={(event) => {
+      event.preventDefault()
+      const values = new FormData(event.currentTarget)
+      submit({
+        title: String(values.get('title')), difficulty: values.get('difficulty') as TournamentSettings['difficulty'],
+        mode: values.get('mode') as TournamentSettings['mode'], maxDraws: Number(values.get('maxDraws')),
+        formats: Object.fromEntries(stages.map((stage) => [stage, Number(values.get(stage)) as BestOf])) as TournamentSettings['formats'],
       })
-      window.location.hash = tournamentLink(id, 'duyet')
-    })
-  }
+    }}>
+      <label className="friendly-field">Tên giải đấu <input name="title" required minLength={3} maxLength={80} defaultValue={initial?.title} /></label>
+      <div className="event-fields">
+        <label className="friendly-field">Độ khó<select name="difficulty" defaultValue={initial?.difficulty}>
+          {difficultyOrder.map((id) => <option key={id} value={id}>{vi.difficulty[id].name} · {sizes[id]} × {sizes[id]}</option>)}
+        </select></label>
+        <label className="friendly-field">Tầm nhìn<select name="mode" defaultValue={initial?.mode}><option value="full">Toàn bản đồ</option><option value="fog">Sương mù</option></select></label>
+        <label className="friendly-field">Giới hạn ván hòa<input name="maxDraws" type="number" min={1} max={12} defaultValue={initial?.maxDraws ?? 3} required /></label>
+      </div>
+      <div className="event-fields">
+        {stages.map((stage) => <label className="friendly-field" key={stage}>{stageLabels[stage]}<select aria-label={stageLabels[stage]} name={stage}
+          defaultValue={initial?.formats[stage] ?? defaultFormats[stage]}>
+          {[1, 3, 5].map((format) => <option key={format} value={format}>BO{format}</option>)}
+        </select></label>)}
+      </div>
+      <button className="btn btn-primary" disabled={busy} type="submit">{label} <ArrowRight size={16} /></button>
+    </form>
+  )
+}
+
+function CreateTournament({ run, busy }: { run: Run; busy: boolean }) {
   return (
     <details className="surface tournament-form">
       <summary><Settings2 size={18} /> Tạo giải đấu</summary>
-      <form onSubmit={(event) => void submit(event)}>
-        <label className="friendly-field">Tên giải đấu <input name="title" required minLength={3} maxLength={80} /></label>
-        <div className="event-fields">
-          <label className="friendly-field">Độ khó<select name="difficulty">
-            {difficultyOrder.map((id) => <option key={id} value={id}>{vi.difficulty[id].name} · {sizes[id]} × {sizes[id]}</option>)}
-          </select></label>
-          <label className="friendly-field">Tầm nhìn<select name="mode"><option value="full">Toàn bản đồ</option><option value="fog">Sương mù</option></select></label>
-          <label className="friendly-field">Giới hạn ván hòa<input name="maxDraws" type="number" min={1} max={12} defaultValue={3} required /></label>
-        </div>
-        <div className="event-fields">
-          {stages.map((stage) => <label className="friendly-field" key={stage}>{stageLabels[stage]}<select aria-label={stageLabels[stage]} name={stage} defaultValue={defaultFormats[stage]}>
-            {[1, 3, 5].map((format) => <option key={format} value={format}>BO{format}</option>)}
-          </select></label>)}
-        </div>
-        <button className="btn btn-primary" disabled={busy} type="submit">Mở đăng ký <ArrowRight size={16} /></button>
-      </form>
+      <TournamentForm label="Mở đăng ký" busy={busy} submit={(settings) => void run(async () => {
+        const { id } = await api<{ id: string }>('/organizer/tournaments', 'POST', settings)
+        window.location.hash = tournamentLink(id, 'duyet')
+      })} />
+    </details>
+  )
+}
+
+/** Organizers can still change or drop a tournament until the draw locks it. */
+function EditTournament({ event, run, busy }: { event: TournamentView; run: Run; busy: boolean }) {
+  const { title, difficulty, mode, maxDraws, formats } = event
+  return (
+    <details className="surface tournament-form">
+      <summary><Pencil size={18} /> Sửa thông tin giải</summary>
+      <TournamentForm key={JSON.stringify({ title, difficulty, mode, maxDraws, formats })} initial={{ title, difficulty, mode, maxDraws, formats }}
+        label="Lưu thay đổi" busy={busy} submit={(settings) => void run(() => api(`/organizer/tournaments/${event.id}`, 'PUT', settings))} />
+      <div className="tournament-danger">
+        <p className="room-caption">Xóa giải sẽ xóa cả danh sách đăng ký và nhật ký của giải. Chỉ làm được trước khi bốc thăm.</p>
+        <button className="btn btn-outline" type="button" disabled={busy} onClick={() => {
+          if (!window.confirm(`Xóa giải “${event.title}”? Thao tác này không hoàn tác được.`)) return
+          void run(async () => {
+            await api(`/organizer/tournaments/${event.id}`, 'DELETE')
+            window.location.hash = '#/giai-dau'
+          })
+        }}><Trash2 size={16} /> Xóa giải</button>
+      </div>
     </details>
   )
 }
@@ -234,6 +263,13 @@ export function TournamentScreen({ id, tab }: { id: string; tab: string }) {
             <span>{event.approved} người được duyệt · {vi.difficulty[event.difficulty].name} · {event.mode === 'fog' ? 'Sương mù' : 'Toàn bản đồ'}</span>
             {event.registration && <span className="signup-status" role="status">{event.registration === 'pending' ? 'Đang chờ duyệt' :
               event.registration === 'approved' ? 'Đã duyệt đăng ký' : 'Đăng ký bị từ chối'}</span>}
+            {event.status === 'open' && event.registration && event.registration !== 'rejected' && (
+              <button className="btn btn-outline" disabled={busy} type="button" onClick={() => {
+                if (window.confirm('Rút đăng ký khỏi giải này? Bạn có thể đăng ký lại khi giải chưa bốc thăm.')) {
+                  void run(() => api(`/tournaments/${id}/register`, 'DELETE'))
+                }
+              }}>Rút đăng ký</button>
+            )}
             {event.status === 'open' && !event.registration && (
               account ? <button className="btn btn-primary" disabled={busy} type="button"
                 onClick={() => void run(() => api(`/tournaments/${id}/register`, 'POST'))}>Đăng ký giải đấu</button> :
@@ -248,7 +284,10 @@ export function TournamentScreen({ id, tab }: { id: string; tab: string }) {
           </nav>
           {currentTab === 'so-do' && <Bracket event={event} />}
           {currentTab === 'lich' && <Schedule event={event} organizer={organizer} busy={busy} run={run} />}
-          {currentTab === 'duyet' && organizer && <Roster event={event} busy={busy} run={run} />}
+          {currentTab === 'duyet' && organizer && <>
+            {event.status === 'open' && <EditTournament event={event} busy={busy} run={run} />}
+            <Roster event={event} busy={busy} run={run} />
+          </>}
           {currentTab === 'top-3' && (
             event.awards.length ? <div className="award-grid">
               {event.awards.map(({ rank, player }) => <article key={rank} className={`surface award-card award-${rank}`}>

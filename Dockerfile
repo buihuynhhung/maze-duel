@@ -15,7 +15,7 @@ COPY Caddyfile /etc/caddy/Caddyfile
 EXPOSE 80/tcp 443/tcp 443/udp
 CMD ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
 
-FROM node:22-alpine3.25 AS manifests
+FROM node:26-alpine3.25 AS manifests
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY apps/server/package.json ./apps/server/
@@ -32,7 +32,7 @@ RUN npm run build
 FROM manifests AS dependencies
 RUN npm ci --no-audit --no-fund --omit=dev --workspace @maze-duel/server --workspace @maze-duel/core
 
-FROM node:22-alpine3.25 AS runtime
+FROM node:26-alpine3.25 AS runtime
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=3001 MAZE_DB_PATH=/var/lib/maze-duel/maze-duel.sqlite
 WORKDIR /app
 RUN apk upgrade --no-cache && \

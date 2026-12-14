@@ -16,6 +16,7 @@ import { Administration, operationTime as now } from './administration'
 import { clientAddress, firstParty, responseSecurity, trustLocalProxy } from './http-security'
 import { dueTicks } from './tick-clock'
 import { ReplayWriter } from './replay-writer'
+import { FriendlyStore } from './friendly-store'
 import { positiveSetting, Tally } from './limits'
 
 const app = express()
@@ -79,7 +80,8 @@ administration.audience = {
     io.in(audienceOf(matchId)).socketsLeave(audienceOf(matchId))
   },
 }
-app.use('/api', tournamentApi(accounts, tournaments, administration))
+const friendlyResults = new FriendlyStore(db)
+app.use('/api', tournamentApi(accounts, tournaments, administration, friendlyResults))
 app.use(express.static(fileURLToPath(new URL('../../web/dist/', import.meta.url))))
 const alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'
 const name = z.string().trim().min(1).max(24).regex(/^[^\p{Cc}\p{Cf}]+$/u)
@@ -213,7 +215,7 @@ io.on('connection', (socket) => {
     room.touch(now())
     rooms.set(room.code, room)
     entryMode = 'create'
-    reply(entry(socket, room, room.join(request.data.name, socket.id)!))
+    reply(entry(socket, room, room.join(request.data.name, socket.id, socketAccount(socket)?.id ?? null)!))
   })
   socket.on('room:join', (payload, reply) => {
     if (typeof reply !== 'function') return
@@ -230,7 +232,7 @@ io.on('connection', (socket) => {
     }
     const room = rooms.get(request.data.code)
     if (!room) return reply(failure('missing'))
-    const session = room.join(request.data.name, socket.id)
+    const session = room.join(request.data.name, socket.id, socketAccount(socket)?.id ?? null)
     if (!session) return reply(failure('full'))
     room.touch(now())
     entryMode = 'join'
@@ -462,6 +464,12 @@ const loop = setInterval(() => {
         }
         retryAt.delete(roomCode)
         updates.set(room, true)
+      }
+      const friendly = room.pendingFriendly
+      if (friendly) {
+        // Losing one line of friendly history is better than holding the game loop on a busy database.
+        try { friendlyResults.record(friendly, stamp) } catch (error) { log(`Chưa ghi được kết quả giao hữu: ${describe(error)}`) }
+        room.markFriendlyLogged(friendly.number)
       }
       if (!changed && room.phase === 'PAUSED') administration.capture(room, stamp)
       if (room.empty) rooms.delete(roomCode)

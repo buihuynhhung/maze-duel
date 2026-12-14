@@ -3,7 +3,7 @@
 ## Luyện tập
 
 - Chọn mê cung Dễ 15×15, Trung bình 21×21 hoặc Khó 25×25. Chơi solo hoặc đối đầu bot, với Toàn bản đồ hoặc Sương mù. Mỗi lượt tạo mê cung mới.
-- Người chơi xanh và bot cam xuất phát ở hai ô đối diện. Mỗi bên thu thập ba chìa khóa mang màu của mình theo thứ tự bất kỳ rồi vào cổng giữa bản đồ. Hai bên có cùng tốc độ di chuyển cơ bản. Bot chọn tuyến ngắn nhất và đợi phản ứng theo độ khó. Trong Sương mù, bot chịu cùng tầm nhìn như người chơi: chỉ biết những ô đã thấy, đi tìm chìa khóa chưa thấy và chỉ biết trước vị trí cổng ở giữa bản đồ.
+- Người chơi xanh và bot cam xuất phát ở hai ô đối diện. Mỗi bên thu thập ba chìa khóa mang màu của mình theo thứ tự bất kỳ rồi vào cổng giữa bản đồ. Hai bên có cùng tốc độ di chuyển cơ bản. Bot chọn tuyến ngắn nhất và đợi phản ứng theo độ khó. Trong Sương mù, bot chịu cùng tầm nhìn như người chơi: chỉ biết những ô đã thấy, đi tìm chìa khóa chưa thấy và chỉ biết trước vị trí cổng ở giữa bản đồ. Bot ở mức Dễ dùng vật phẩm ngay khi nhặt. Bot Trung bình và Khó giữ vật phẩm cho lúc có ích: tăng tốc khi còn quãng dài, bật khiên khi thấy bẫy hoặc đối thủ mang bẫy ở gần, đặt bẫy trên đường đối thủ đi tới mục tiêu kế tiếp hoặc sát cổng, dùng radar khi chưa thấy chìa khóa còn thiếu. Bot không dùng công tắc cửa.
 - Dùng WASD hoặc phím mũi tên. Giữ phím để đi tiếp. Phím hướng nhấn gần nhất được ưu tiên. Nhân vật di chuyển theo bốn hướng, chịu va chạm với tường và có thể đi qua nhau. Esc mở hướng dẫn trong ván, đồng hồ vẫn chạy.
 - Sau khi sẵn sàng, đếm ngược 3 giây. Mỗi ván có tối đa 180 giây. Vào cổng hợp lệ trước sẽ thắng. Nếu hai bên về đích cùng tick, ván hòa.
 - Khi hết giờ, so số chìa khóa, rồi quãng đường ngắn nhất qua các chìa khóa còn lại đến cổng, rồi thời điểm nhặt chìa khóa gần nhất. Nếu vẫn bằng nhau, ván hòa. Trong solo, hết giờ trước khi hoàn thành được tính là chưa hoàn thành thử thách.
@@ -16,6 +16,7 @@
 - Lần mất kết nối đầu tiên của mỗi ghế trong ván tạm dừng tối đa 30 giây. Khi cả hai quay lại, server đếm ngược 3 giây và tiếp tục từ vị trí, chìa khóa và thời gian đã lưu. Những lần mất kết nối sau của cùng ghế giữ người đó đứng yên trong khi ván tiếp tục.
 - Phòng giao hữu tự đóng sau 15 phút nếu không có ván đang chạy và không ai thao tác trong phòng.
 - Hết hạn trong thời gian tạm dừng hoặc chủ động rời phòng giữa ván sẽ hủy ván. Kết quả giao hữu do server tính. Sau kết quả, cả hai có thể sẵn sàng chơi lại với bản đồ mới và vị trí xuất phát đổi bên.
+- Ván hoàn tất được lưu vào lịch sử giao hữu của người đã đăng nhập. Bảng xếp hạng giao hữu chỉ tính ván giữa hai tài khoản khác nhau, xếp theo số trận thắng, rồi số trận thua ít hơn, rồi số trận hòa.
 
 ## Vật phẩm, cửa và tầm nhìn
 

@@ -12,7 +12,7 @@ const labels: Record<AdminAction['kind'], string> = {
 }
 const recordLabels: Record<string, string> = {
   'round-result': 'Kết quả ván', draw: 'Bốc thăm', settings: 'Cấu hình', registration: 'Duyệt đăng ký',
-  schedule: 'Xếp lịch', 'reconnect-timeout': 'Hết hạn kết nối lại',
+  schedule: 'Xếp lịch', 'reconnect-timeout': 'Hết hạn kết nối lại', edit: 'Sửa thông tin giải', withdrawal: 'Rút đăng ký',
 }
 const itemNames = { radar: 'Radar', speed: 'Tăng tốc', trap: 'Bẫy', shield: 'Khiên' } as const
 const parameters = [

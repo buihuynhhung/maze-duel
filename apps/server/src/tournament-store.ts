@@ -5,12 +5,12 @@ import { isDeepStrictEqual } from 'node:util'
 import { breakMs, buildBracket, defaultSeconds, defaultSpectatorDelay, tacticalDefaults, winTarget } from '@maze-duel/core'
 import type {
   Account, AdminRequest, AuditRecord, Award, BestOf, EventOperations, MatchStatus, MatchView, OfficialRoom, PlayerRef,
-  Registration, RegistrationStatus, ReplaySummary, ReplayView, ReviewReason, RoundResult, Series, Side, Stage, TournamentSettings,
+  Registration, RegistrationStatus, ReplayStatus, ReplaySummary, ReplayView, ReviewReason, RoundResult, Series, Side, Stage, TournamentSettings,
   TournamentStatus, TournamentSummary, TournamentView,
 } from '@maze-duel/core'
 import { transaction } from './database'
-import { encodeReplay } from './replays'
-import type { ReplayArchive } from './replays'
+import { encodeReplay, rebuildFrames, ReplayMismatch } from './replays'
+import type { ReplayArchive, ReplayTrace } from './replays'
 
 type EventRow = Omit<TournamentSettings, 'formats' | 'maxDraws'> & {
   id: string; status: TournamentStatus; formats: string; max_draws: number; operations: string
@@ -134,6 +134,41 @@ export class TournamentStore {
       if (this.event(id).status !== 'open') throw locked()
       this.db.prepare(`INSERT INTO registrations(tournament_id,user_id,status) VALUES (?,?,'pending')
         ON CONFLICT(tournament_id,user_id) DO NOTHING`).run(id, accountId)
+    })
+  }
+
+  /** A player leaves a tournament before the draw, whatever the organizers had decided. */
+  withdraw(id: string, accountId: string, time = Date.now()) {
+    transaction(this.db, () => {
+      if (this.event(id).status !== 'open') throw locked()
+      const previous = this.roster(id).find((player) => player.id === accountId)
+      if (!previous) throw new TournamentError(404, 'Bạn chưa đăng ký giải này.')
+      this.db.prepare('DELETE FROM registrations WHERE tournament_id=? AND user_id=?').run(id, accountId)
+      this.audit({ tournamentId: id, actor: accountId, time, action: 'withdrawal', reason: `${previous.name} rút đăng ký`,
+        before: { userId: accountId, status: previous.status, seed: previous.seed }, after: null })
+    })
+  }
+
+  /** Changes the name, map, view or match formats of a tournament that has not been drawn yet. */
+  edit(id: string, next: TournamentSettings, actor: SettingsActor, time: number) {
+    transaction(this.db, () => {
+      const event = this.event(id)
+      if (event.status !== 'open') throw new TournamentError(409, 'Giải đã bốc thăm nên không sửa được thể thức.')
+      const { id: _id, status: _status, approved: _approved, registered: _registered, ...before } = this.summary(event, [])
+      if (isDeepStrictEqual(before, next)) return
+      this.db.prepare('UPDATE tournaments SET title=?,difficulty=?,mode=?,formats=?,max_draws=? WHERE id=?')
+        .run(next.title, next.difficulty, next.mode, JSON.stringify(next.formats), next.maxDraws, id)
+      this.audit({ tournamentId: id, actor: actor.id, time, action: 'edit', reason: 'Sửa thông tin giải trước bốc thăm', before, after: next })
+    })
+  }
+
+  /** Removes a tournament that has not been drawn, with its registrations and log. Drawn tournaments are kept as records. */
+  remove(id: string) {
+    transaction(this.db, () => {
+      if (this.event(id).status !== 'open') throw new TournamentError(409, 'Chỉ xóa được giải chưa bốc thăm.')
+      this.db.prepare('DELETE FROM audit_log WHERE tournament_id=?').run(id)
+      this.db.prepare('DELETE FROM registrations WHERE tournament_id=?').run(id)
+      this.db.prepare('DELETE FROM tournaments WHERE id=?').run(id)
     })
   }
 
@@ -368,10 +403,22 @@ export class TournamentStore {
       FROM replays WHERE match_id=? ORDER BY started_at DESC, id`).all(id) as ReplaySummary[]
   }
 
+  /**
+   * Replays stored before the trace-only format carry their frames; newer ones are played again from
+   * the trace. A trace that no longer reproduces its own end state is reported instead of shown wrong.
+   */
   replay(id: string): ReplayView {
-    const found = this.db.prepare('SELECT payload,status FROM replays WHERE id=?').get(id)
+    const found = this.db.prepare('SELECT payload,trace,status FROM replays WHERE id=?').get(id)
     if (!found) throw new TournamentError(404, 'Không tìm thấy bản phát lại.')
-    return { ...JSON.parse(gunzipSync(found.payload as Uint8Array).toString('utf8')), status: found.status }
+    const view = JSON.parse(gunzipSync(found.payload as Uint8Array).toString('utf8')) as Omit<ReplayView, 'frames'> & { frames?: ReplayView['frames'] }
+    if (view.frames) return { ...view, frames: view.frames, status: found.status as ReplayStatus }
+    const trace = JSON.parse(gunzipSync(found.trace as Uint8Array).toString('utf8')) as ReplayTrace
+    try {
+      return { ...view, frames: rebuildFrames(view.layout, trace, view.startedAt + view.duration), status: found.status as ReplayStatus }
+    } catch (error) {
+      if (!(error instanceof ReplayMismatch)) throw error
+      throw new TournamentError(409, `Không dựng lại được bản phát lại: ${error.message} Dữ liệu kỹ thuật vẫn tải được.`)
+    }
   }
 
   replayTrace(id: string) {

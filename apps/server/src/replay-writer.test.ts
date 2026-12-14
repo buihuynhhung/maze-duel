@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { advanceRound, createRound, createTactics, defaultFormats, directionNames, generateTacticalMaze, startRound } from '@maze-duel/core'
-import type { Round } from '@maze-duel/core'
+import { gzipSync } from 'node:zlib'
+import { advanceRound, createRound, createTactics, defaultFormats, directionNames, generateTacticalMaze, startRound, tickMs } from '@maze-duel/core'
+import type { BroadcastFrame, Round, RoomPhase, TacticalAction } from '@maze-duel/core'
 import { openDatabase } from './database'
-import { broadcastFrame, ReplayRecorder } from './replays'
+import { broadcastFrame, rebuildFrames, ReplayMismatch, ReplayRecorder } from './replays'
 import { ReplayWriter } from './replay-writer'
 import { TournamentStore } from './tournament-store'
 
@@ -94,4 +95,71 @@ describe('ghi bản phát lại ngoài vòng mô phỏng', () => {
       expect(logs).toEqual([expect.stringContaining(broken.view.id)])
     } finally { db.close() }
   })
+
+  it('dựng lại đúng từng tick qua vật phẩm, ngắt kết nối giữa ván và phát hiện bản ghi sai', () => {
+    for (const seed of [3, 41, 977]) {
+      const { maze, layout } = generateTacticalMaze('normal', seed)
+      // Even rounds swap the starting corners, as rooms do.
+      const board = { ...maze, starts: { blue: maze.starts.orange, orange: maze.starts.blue }, keys: { blue: maze.keys.orange, orange: maze.keys.blue } }
+      let round: Round = startRound(createRound(board, true, 60, createTactics(layout)))
+      const recorder = new ReplayRecorder('m', 2, base, { blue: 'a', orange: 'b' }, round)
+      const seen = new Map<number, BroadcastFrame>()
+      let at = base
+      let state = seed
+      const random = () => (state = (Math.imul(state, 1103515245) + 12345) >>> 0) / 2 ** 32
+      const capture = (phase: RoomPhase) => {
+        recorder.capture(round, phase, at)
+        if (phase === 'PLAYING') seen.set(round.tick, broadcastFrame(round, phase, at))
+      }
+      capture('COUNTDOWN')
+      let dropped = false
+      for (let step = 1; round.phase !== 'ROUND_END' && step < 5000; step++) {
+        at += tickMs
+        if (round.phase === 'PLAYING' && round.tick === 300 && !dropped) {
+          dropped = true
+          // A player drops for four seconds: the room holds the game still, then plays on.
+          capture('RECONNECTING')
+          at += 4000
+          capture('PLAYING')
+          continue
+        }
+        const directions = random() < 0.85 ? { blue: directionNames[Math.floor(random() * 4)], orange: directionNames[Math.floor(random() * 4)] } : {}
+        const actions: Partial<Record<'blue' | 'orange', TacticalAction>> = random() < 0.05 ? { blue: { kind: 'use', slot: random() < 0.5 ? 0 : 1 } } : {}
+        if (round.phase === 'PLAYING') recorder.input(round.tick + 1, directions, actions)
+        round = advanceRound(round, round.phase === 'PLAYING' ? directions : {}, round.phase === 'PLAYING' ? actions : {})
+        capture(round.phase === 'ROUND_END' ? 'ROUND_END' : round.phase === 'PLAYING' ? 'PLAYING' : 'COUNTDOWN')
+      }
+      expect(round.phase).toBe('ROUND_END')
+      const archive = recorder.archive('finished', at)
+      const frames = rebuildFrames(archive.view.layout, archive.trace, at)
+      const playing = frames.filter((frame) => frame.phase === 'PLAYING')
+      expect(playing.length).toBeGreaterThan(round.tick / 3)
+      for (const frame of playing) {
+        const original = seen.get(frame.tick)!
+        expect({ ...frame, at: 0 }).toEqual({ ...original, at: 0 })
+      }
+      // Times follow the recording, including the four-second hold.
+      const held = frames.find((frame) => frame.phase === 'RECONNECTING')!
+      expect(frames.find((frame) => frame.phase === 'PLAYING' && frame.tick > 300)!.at - held.at).toBeGreaterThanOrEqual(4000)
+      expect(frames.at(-1)).toMatchObject({ phase: 'ROUND_END', result: round.result })
+      expect(frames.every((frame, i) => i === 0 || frame.at >= frames[i - 1].at)).toBe(true)
+
+      const tampered = { ...archive.trace, inputs: archive.trace.inputs.slice(0, -5) }
+      if (tampered.inputs.length !== archive.trace.inputs.length) {
+        expect(() => rebuildFrames(archive.view.layout, tampered, at)).toThrow(ReplayMismatch)
+      }
+      expect(() => rebuildFrames(archive.view.layout, { ...archive.trace, seed: archive.trace.seed + 1 }, at)).toThrow()
+    }
+  })
+
+  it('vẫn đọc bản phát lại kiểu cũ có sẵn khung hình', () => {
+    const { db, store, matchId } = tournament()
+    try {
+      const { recorder, frames } = recorded(matchId)
+      const { view, trace } = recorder.archive('aborted', base + 7000)
+      store.insertReplay(view, gzipSync(JSON.stringify({ ...view, frames })), gzipSync(JSON.stringify({ ...trace, final: undefined })))
+      expect(store.replay(view.id).frames).toEqual(frames)
+    } finally { db.close() }
+  })
 })
+

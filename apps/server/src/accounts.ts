@@ -34,11 +34,9 @@ export class AccountStore {
   constructor(readonly db: DatabaseSync) {}
 
   async create(name: string, email: string, password: string, role: Role = 'player'): Promise<Account | null> {
-    const salt = randomBytes(16).toString('hex')
-    const key = await derived(password, salt)
     const id = randomUUID()
     const row = this.db.prepare(`INSERT INTO users(id,email,name,password_hash,role)
-      VALUES (?,?,?,?,?) ON CONFLICT(email) DO NOTHING`).run(id, email, name, `${salt}.${key.toString('hex')}`, role)
+      VALUES (?,?,?,?,?) ON CONFLICT(email) DO NOTHING`).run(id, email, name, await this.hash(password), role)
     return row.changes ? { id, email, name, role } : null
   }
 
@@ -49,6 +47,44 @@ export class AccountStore {
     const key = await derived(password, salt)
     if (!timingSafeEqual(key, Buffer.from(stored, 'hex')) || !row) return null
     return { id: row.id, email: row.email, name: row.name, role: row.role }
+  }
+
+  private async hash(password: string) {
+    const salt = randomBytes(16).toString('hex')
+    return `${salt}.${(await derived(password, salt)).toString('hex')}`
+  }
+
+  /** Forgets cached socket lookups of one account so a revoked session stops working at once. */
+  private forget(userId: string) {
+    for (const [key, entry] of this.cache) if (entry.account?.id === userId) this.cache.delete(key)
+  }
+
+  /**
+   * Changes the password after checking the current one, and signs out every other session of the
+   * account. The session in `keepToken` stays signed in. Returns false when the current password is wrong.
+   */
+  async changePassword(userId: string, current: string, next: string, keepToken?: string) {
+    const row = this.db.prepare('SELECT password_hash FROM users WHERE id=?').get(userId) as { password_hash: string } | undefined
+    const [salt, stored] = (row?.password_hash ?? dummy).split('.')
+    const key = await derived(current, salt)
+    if (!timingSafeEqual(key, Buffer.from(stored, 'hex')) || !row) return false
+    const hashed = await this.hash(next)
+    const keep = keepToken && tokenPattern.test(keepToken) ? digest(keepToken) : ''
+    this.db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(hashed, userId)
+    this.db.prepare('DELETE FROM sessions WHERE user_id=? AND digest<>?').run(userId, keep)
+    this.forget(userId)
+    return true
+  }
+
+  /** Sets a new password for an operator-led reset and signs the account out everywhere. Returns false for an unknown email. */
+  async resetPassword(email: string, next: string) {
+    const row = this.db.prepare('SELECT id FROM users WHERE email=?').get(email) as { id: string } | undefined
+    if (!row) return false
+    const hashed = await this.hash(next)
+    this.db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(hashed, row.id)
+    this.db.prepare('DELETE FROM sessions WHERE user_id=?').run(row.id)
+    this.forget(row.id)
+    return true
   }
 
   startSession(userId: string, now = Date.now()) {

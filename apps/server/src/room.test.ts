@@ -172,3 +172,22 @@ describe('thời gian nhàn rỗi của phòng giao hữu', () => {
     expect(room.idleFor(begin + countdownTicks * tickMs + 600_000)).toBe(0)
   })
 })
+
+describe('kết quả giao hữu cho lịch sử', () => {
+  it('báo một lần mỗi ván đã xong, kèm tài khoản nếu người chơi đăng nhập', () => {
+    const room = new Room('MZ3A7D', 'easy')
+    room.join('Mai', 'a', 'acc-mai')
+    room.join('Khách', 'b')
+    room.setReady('blue', true)
+    room.setReady('orange', true)
+    expect(room.pendingFriendly).toBeNull()
+    let at = start
+    while (!room.pendingFriendly && at < start + 200_000) room.advance(at += tickMs)
+    const game = room.pendingFriendly!
+    expect(game).toMatchObject({ number: 1, difficulty: 'easy', mode: 'full',
+      seats: { blue: { name: 'Mai', accountId: 'acc-mai' }, orange: { name: 'Khách', accountId: null } } })
+    expect(game.result.reason).toBe('tie')
+    room.markFriendlyLogged(1)
+    expect(room.pendingFriendly).toBeNull()
+  })
+})

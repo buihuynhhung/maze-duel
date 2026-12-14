@@ -3,7 +3,7 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
 
-const migrations = ['001_tournaments.sql', '002_administration.sql', '003_review_reason.sql']
+const migrations = ['001_tournaments.sql', '002_administration.sql', '003_review_reason.sql', '004_friendly_results.sql']
 export const databaseVersion = migrations.length
 
 export function databasePath() {

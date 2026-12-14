@@ -195,3 +195,47 @@ describe('audit của ban tổ chức trước giờ thi đấu', () => {
     } finally { db.close() }
   })
 })
+
+describe('giải chưa bốc thăm', () => {
+  it('cho người chơi rút đăng ký, ban tổ chức sửa thể thức và xóa giải; khóa cả ba sau bốc thăm', () => {
+    const db = openDatabase(':memory:')
+    try {
+      const store = new TournamentStore(db)
+      db.prepare("INSERT INTO users VALUES ('admin','admin@maze.test','Ban tổ chức','testing','organizer')").run()
+      const admin = { id: 'admin' }
+      const id = store.create(config(), now)
+      signup(store, id, 3)
+      store.withdraw(id, 'p3', now + 1)
+      expect(store.detail(id, null, now).registered).toBe(2)
+      expect(() => store.withdraw(id, 'p3', now + 2)).toThrow('chưa đăng ký')
+      store.register(id, 'p3')
+      expect(store.detail(id, { id: 'admin', role: 'organizer' }, now).roster.find((player) => player.id === 'p3')?.status).toBe('pending')
+
+      const next = { ...config(3, 5), title: 'Giải đã sửa', difficulty: 'hard' as const, mode: 'fog' as const }
+      store.edit(id, next, admin, now + 3)
+      store.edit(id, next, admin, now + 4)
+      expect(store.detail(id, null, now)).toMatchObject(next)
+      const log = store.auditPage(id, null)
+      expect(log.map((entry) => entry.action)).toEqual(['edit', 'withdrawal'])
+      expect(log[0]).toMatchObject({ before: { title: 'Giải Maze Duel', maxDraws: 3 }, after: next, actor: { id: 'admin' } })
+      expect(log[1]).toMatchObject({ actor: { id: 'p3' }, before: { userId: 'p3', status: 'approved' }, after: null })
+
+      store.draw(id, false)
+      expect(() => store.withdraw(id, 'p1', now + 5)).toThrow()
+      expect(() => store.edit(id, config(), admin, now + 5)).toThrow('đã bốc thăm')
+      expect(() => store.remove(id)).toThrow('chưa bốc thăm')
+
+      const spare = store.create(config(), now)
+      signup2(store, spare)
+      store.edit(spare, { ...config(), title: 'Giải sẽ xóa' }, admin, now + 6)
+      store.remove(spare)
+      expect(store.list().map((event) => event.id)).toEqual([id])
+      expect(db.prepare('SELECT count(*) AS n FROM registrations WHERE tournament_id=?').get(spare)).toEqual({ n: 0 })
+      expect(db.prepare('SELECT count(*) AS n FROM audit_log WHERE tournament_id=?').get(spare)).toEqual({ n: 0 })
+    } finally { db.close() }
+  })
+})
+
+function signup2(store: TournamentStore, id: string) {
+  for (const uid of ['p1', 'p2']) store.register(id, uid)
+}

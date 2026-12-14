@@ -261,12 +261,15 @@ kbd { display: inline-grid; place-items: center; min-width: 23px; height: 24px; 
 .account-panel h1 { font-size: 31px; font-weight: 700; margin: 12px 0; }
 .account-panel p { color: var(--muted); margin-block: 8px; }
 .account-panel form, .tournament-form form { display: grid; gap: 12px; }
+.account-password { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--border); }
+.account-password h2 { display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 700; margin: 0; }
 .tournament-actions, .event-overview { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
 .tournament-actions { margin-top: 7px; }
 .tournament-form { padding: 14px 16px; margin-bottom: 15px; }
 .tournament-form summary { display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 700; }
 .tournament-form summary svg { color: var(--blue); }
 .tournament-form form { margin-top: 14px; }
+.tournament-danger { display: grid; gap: 8px; justify-items: start; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
 .tournament-form form > button { justify-self: start; }
 .event-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px 12px; }
 .event-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 12px; }
@@ -417,3 +420,15 @@ kbd { display: inline-grid; place-items: center; min-width: 23px; height: 24px; 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+.friendly-records { margin-top: 18px; padding: 16px 18px; }
+.friendly-records h2 { display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 700; margin: 0 0 6px; }
+.friendly-records h2 svg { color: var(--blue); }
+.account-history { padding: 18px 0 0; border-top: 1px solid var(--border); margin-top: 22px; }
+.standings { display: grid; gap: 6px; margin: 10px 0 0; padding: 0; list-style: none; counter-reset: rank; }
+.standings li { display: grid; gap: 2px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; }
+ol.standings li { grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; }
+ol.standings li::before { counter-increment: rank; content: counter(rank); color: var(--muted); font-variant-numeric: tabular-nums; min-width: 1.4em; }
+.standings span, .standings small { color: var(--muted); font-size: 13px; }
+.standings .outcome-win strong { color: #75ffd5; }
+.standings .outcome-loss strong { color: var(--orange); }
+@media (max-width: 520px) { ol.standings li { grid-template-columns: auto 1fr; } ol.standings li span { grid-column: 2; } }

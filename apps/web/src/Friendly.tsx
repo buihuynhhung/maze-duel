@@ -5,6 +5,7 @@ import {
 import { useEffect, useRef, useState } from 'react'
 import { roomCodePattern, secondsRemaining, sizes, tickMs } from '@maze-duel/core'
 import type { BoardState, Difficulty, RoomSnapshot, Seat, Session, Side, ViewMode } from '@maze-duel/core'
+import { FriendlyLeaderboard } from './FriendlyRecords'
 import { Controls, MazeBoard } from './MazeBoard'
 import { AudioControls, TacticalPanel } from './TacticalPanel'
 import { useFriendly } from './useFriendly'
@@ -71,6 +72,8 @@ function EntryForm({ requestedCode, game }: { requestedCode: string; game: Game 
           <button type="submit" className="btn btn-outline" disabled={!canSubmit || !roomCodePattern.test(code)}>Tham gia phòng <ArrowRight size={17} /></button>
         </form>
       </div>
+      <p className="room-caption">Đăng nhập trước khi tạo hoặc vào phòng để ván được ghi vào lịch sử và bảng xếp hạng.</p>
+      <FriendlyLeaderboard />
     </>
   )
 }

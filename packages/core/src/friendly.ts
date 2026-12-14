@@ -1,4 +1,5 @@
 import type { Difficulty, Direction, Side } from './maze'
+import type { RoundResult } from './round'
 import type { TacticalAction } from './tactics'
 import type { PublicMaze, RoundFrame, ViewMode } from './visibility'
 import type { Series } from './tournament'
@@ -70,3 +71,16 @@ export interface ServerEvents {
   /** The organizers turned spectating off; the text says why. */
   'watch:closed': (message: string) => void
 }
+
+/** A finished friendly game as its player sees it in their history. */
+export type FriendlyRecord = {
+  at: number
+  difficulty: Difficulty
+  mode: ViewMode
+  side: Side
+  opponent: string
+  outcome: 'win' | 'loss' | 'draw'
+  reason: RoundResult['reason']
+}
+/** Leaderboard row: only games between two different signed-in accounts count. */
+export type FriendlyStanding = { id: string; name: string; wins: number; draws: number; losses: number }
