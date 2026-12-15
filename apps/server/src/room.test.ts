@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyFog, countdownTicks, directionNames, fogTerrain, neighbor, reconnectMs, tickMs, walkable } from '@maze-duel/core'
+import { applyFog, countdownTicks, directionNames, fogTerrain, inputLeaseMs, neighbor, reconnectMs, tickMs, walkable } from '@maze-duel/core'
 import { Room } from './room'
 
 const start = 10_000
@@ -59,6 +59,27 @@ describe('phòng giao hữu do máy chủ điều hành', () => {
     expect(room.snapshot(go).seats.blue?.ackSeq).toBe(2)
     for (let i = 3; i < 10; i++) room.advance(go + tickMs * i)
     expect(room.snapshot(go).round?.players.blue?.position).toEqual(neighbor(position, direction))
+  })
+
+  it('giữ một lần nhấn nhanh khi vòng tick trễ quá hạn input, nhưng thả hướng đang giữ', () => {
+    const { room } = playing()
+    const maze = room.snapshot(go, true).layout!
+    const position = maze.starts.blue
+    const direction = directionNames.find((value) => walkable(maze, neighbor(position, value)))!
+    // A tap (press, then release) arrives; the next tick runs only after the input lease has run out.
+    room.input('blue', { seq: 1, direction, roundNumber: 1 }, go)
+    room.input('blue', { seq: 2, direction: null, roundNumber: 1 }, go)
+    room.advance(go + inputLeaseMs + tickMs)
+    const moved = neighbor(position, direction)
+    expect(room.snapshot(go).round?.players.blue?.position).toEqual(moved)
+    // A key held by a client that went quiet still stops after the lease: at most the one queued step.
+    const next = directionNames.find((value) => walkable(maze, neighbor(moved, value)))!
+    let at = go + inputLeaseMs + tickMs * 10
+    room.input('blue', { seq: 3, direction: next, roundNumber: 1 }, at)
+    for (const end = at + inputLeaseMs * 4; at <= end; at += tickMs) room.advance(at)
+    const after = room.snapshot(at).round!.players.blue!.position
+    for (let i = 0; i < 20; i++) room.advance(at += tickMs)
+    expect(room.snapshot(at).round?.players.blue?.position).toEqual(after)
   })
 
   it('phục hồi đúng ghế, giữ nguyên ván trong thời gian chờ và chỉ tạm dừng một lần mỗi người', () => {

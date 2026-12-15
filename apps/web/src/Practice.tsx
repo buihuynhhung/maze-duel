@@ -6,6 +6,7 @@ import { useEffect, useRef } from 'react'
 import { keyCount, secondsRemaining, sizes, tickMs } from '@maze-duel/core'
 import type { Difficulty, Player, Round, Side } from '@maze-duel/core'
 import { Controls, MazeBoard } from './MazeBoard'
+import { BoardLegend, ItemGuide } from './items'
 import { TacticalPanel } from './TacticalPanel'
 import { usePractice } from './usePractice'
 import { difficultyOrder, vi } from './vi'
@@ -46,7 +47,8 @@ function Help({ game }: { game: ReturnType<typeof usePractice> }) {
       </div>
       <p>Đi qua ba chìa khóa xanh rồi vào cổng tím ở giữa mê cung.</p>
       <div className="key-row"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>hoặc</span><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd></div>
-      <p>Giữ phím để di chuyển. Phím 1/2 chọn ô, Space dùng vật phẩm, E gạt công tắc. Esc đóng cửa sổ này. Đồng hồ vẫn chạy khi mở hướng dẫn.</p>
+      <p>Giữ phím để di chuyển. Đi qua vật phẩm để nhặt vào ô 1 hoặc 2. Space dùng món ở ô đang chọn (phím 1/2 để đổi ô), E gạt công tắc. Esc đóng cửa sổ này. Đồng hồ vẫn chạy khi mở hướng dẫn.</p>
+      <ItemGuide />
       <label className="volume-label">Âm lượng <strong>{game.volume}%</strong>
         <input type="range" min="0" max="100" value={game.volume} onChange={(event) => game.setVolume(Number(event.currentTarget.value))} />
       </label>
@@ -118,6 +120,7 @@ export function Practice({ initialDifficulty }: { initialDifficulty: Difficulty 
             <div><span className="legend-dot violet" /> Cổng đích</div>
             <span className="arena-size">{round.maze.size} × {round.maze.size}</span>
           </div>
+          <BoardLegend />
         </section>
         <aside className={`practice-sidebar${playing ? ' playing-sidebar' : ''}`}>
           <section className="surface practice-panel" aria-labelledby="settings-title">

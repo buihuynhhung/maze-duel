@@ -1,11 +1,11 @@
 import { moveTicks, samePoint, tickMs, sides } from '@maze-duel/core'
 import type { BoardState, BoardTerrain, Point, Side } from '@maze-duel/core'
+import { closedDoorColor, itemColor, switchColor } from './palette'
 
 /** Drawing units: the board is laid out on a 700 × 700 grid and scaled to the canvas's real pixels. */
 const boardSize = 700
 const sideColor = { blue: 0x48d4ff, orange: 0xff8b52 }
 const tint = { blue: 0x123649, orange: 0x45271c }
-const itemColor = { radar: 0xa88cff, speed: 0x5affc7, trap: 0xffbb6f, shield: 0x83c4ff }
 type Motion = { point: Point; from: Point; to: Point; position: Point; start: number; duration: number }
 
 const rgba = (color: number, alpha = 1) => `rgba(${color >> 16 & 255},${color >> 8 & 255},${color & 255},${alpha})`
@@ -217,7 +217,7 @@ export function mountBoard(parent: HTMLElement, readRound: () => BoardState, onR
     for (const door of field.doors) {
       const { x, y } = center(door.position)
       const r = tile * 0.35
-      draw.lineStyle(2, door.closed ? 0xff7d6a : 0x62dad8, door.closed ? 1 : 0.66)
+      draw.lineStyle(2, door.closed ? closedDoorColor : switchColor, door.closed ? 1 : 0.66)
       draw.strokeRoundedRect(x - r, y - r, r * 2, r * 2, 3)
       if (door.closed) {
         draw.lineBetween(x - r, y - r, x + r, y + r)
@@ -227,7 +227,7 @@ export function mountBoard(parent: HTMLElement, readRound: () => BoardState, onR
     for (const position of field.switches) {
       const { x, y } = center(position)
       const r = tile * 0.22
-      draw.lineStyle(2, 0x62dad8, 0.92)
+      draw.lineStyle(2, switchColor, 0.92)
       draw.strokeCircle(x, y, r)
       draw.lineBetween(x, y, x + r * 1.22, y - r)
     }

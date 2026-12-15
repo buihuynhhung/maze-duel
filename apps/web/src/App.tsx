@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { sizes } from '@maze-duel/core'
 import type { Difficulty } from '@maze-duel/core'
 import { Practice } from './Practice'
+import { ItemGuide } from './items'
 import { difficultyOrder, vi } from './vi'
 
 const homeLink = '#/'
@@ -152,10 +153,10 @@ function Guide() {
           <p>Người vào cổng trước thắng. Khi hết giờ, so số chìa khóa, quãng đường ngắn nhất còn lại, rồi thời điểm thu chìa khóa gần nhất.</p>
           <p>Ván hòa nếu cùng vào cổng trong một nhịp mô phỏng hoặc các tiêu chí đều bằng nhau.</p>
         </article>
-        <article className="surface guide-card">
+        <article className="surface guide-card guide-items">
           <Gamepad2 size={24} /><h2>Vật phẩm và công tắc</h2>
-          <p>Đi qua vật phẩm để nhặt. Chọn ô bằng 1 hoặc 2, nhấn Space để dùng. Radar mở tầm nhìn trong 4 giây, tăng tốc kéo dài 3 giây, khiên chặn một bẫy trong 10 giây và bẫy làm chậm người đi qua.</p>
-          <p>Nhấn E cạnh công tắc để đóng cửa chiến thuật trong 5 giây khi đường đến mục tiêu vẫn thông.</p>
+          <p>Vật phẩm là các hình thoi màu trên bản đồ. Đi qua để nhặt vào ô 1 hoặc 2 (tối đa 2 món). Nhấn <kbd>Space</kbd> để dùng món ở ô đang chọn; nếu ô đó trống, Space dùng món ở ô còn lại. Phím <kbd>1</kbd>/<kbd>2</kbd> đổi ô. Mỗi món dùng một lần, giữa hai lần dùng cách nhau 1 giây.</p>
+          <ItemGuide />
         </article>
       </div>
       <a className="btn btn-primary" href={practiceLink}><Play size={17} fill="currentColor" /> Chơi luyện tập <ArrowRight size={17} /></a>
