@@ -177,3 +177,8 @@
 - [x] Canvas vẽ góc bo bằng `arcTo` khi trình duyệt chưa có `roundRect` (Safari < 16, Firefox < 112). Hình vẽ trùng với `roundRect` gốc từng pixel.
 - Vitest đạt 130 ca. Playwright đạt 7 ca trên Node.js 26. Thử tải trên Node.js 26.15.0 (4 CPU Xeon): 0 mất kết nối, khoảng cách snapshot p95 51,08 ms, mỗi khán giả nhận ít nhất 106 khung hình PLAYING, khoảng cách khung hình khán giả p95 300 ms.
 - Còn hạn chế: không có email nên quên mật khẩu phải nhờ người quản trị; bảng xếp hạng vẫn có thể bị nâng bằng tài khoản phụ; bot chưa dùng công tắc cửa.
+
+## Bảo trì · Đợt 6
+
+- [x] Trang Giải đấu giải thích vì sao không thấy nút **Tạo giải đấu**: chưa đăng nhập, hoặc tài khoản là người chơi (kèm lệnh cấp quyền). Trước đây phần này để trống.
+- [x] Lệnh `admin:role` cấp hoặc thu hồi quyền ban tổ chức cho tài khoản đã đăng ký trên trang. Trước đây `admin:create` từ chối email đã tồn tại nên không có cách nâng quyền.

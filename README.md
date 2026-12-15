@@ -28,6 +28,12 @@ Khi thử trên một máy, dùng hai trình duyệt hoặc hai phiên duyệt w
 npm run admin:create -- organizer@example.com "Ban tổ chức"
 ```
 
+Chỉ tài khoản ban tổ chức thấy nút **Tạo giải đấu**. Tài khoản tự đăng ký trên trang luôn là người chơi. Để cấp quyền ban tổ chức cho một tài khoản đã đăng ký, chạy lệnh dưới đây rồi tải lại trang Giải đấu. Thêm `player` ở cuối lệnh để thu hồi quyền.
+
+```sh
+npm run admin:role -- player@example.com
+```
+
 Người chơi đổi mật khẩu tại **Tài khoản**; các thiết bị khác của tài khoản bị đăng xuất. Server không gửi email, nên mật khẩu bị quên do người quản trị máy chủ đặt lại: đặt `MAZE_NEW_PASSWORD` rồi chạy lệnh dưới đây. Mọi phiên của tài khoản đó bị đăng xuất.
 
 ```sh
@@ -68,6 +74,12 @@ read -rs -p 'Mật khẩu ban tổ chức: ' MAZE_ADMIN_PASSWORD
 export MAZE_ADMIN_PASSWORD
 docker compose exec -e MAZE_ADMIN_PASSWORD app node --import tsx apps/server/src/create-organizer.ts organizer@example.com "Ban tổ chức"
 unset MAZE_ADMIN_PASSWORD
+```
+
+Cấp quyền ban tổ chức cho tài khoản đã đăng ký trên trang:
+
+```bash
+docker compose exec app node --import tsx apps/server/src/set-role.ts player@example.com organizer
 ```
 
 Đặt lại mật khẩu bị quên của một tài khoản theo cùng cách:

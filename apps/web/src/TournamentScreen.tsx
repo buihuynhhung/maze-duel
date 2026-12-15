@@ -243,7 +243,13 @@ export function TournamentScreen({ id, tab }: { id: string; tab: string }) {
       {!loaded && <p className="room-caption" role="status">Đang tải giải đấu…</p>}
       {!id && (
         <>
-          {organizer && <CreateTournament run={run} busy={busy} />}
+          {organizer ? <CreateTournament run={run} busy={busy} /> : loaded && (
+            <p className="room-caption organizer-hint">
+              {account
+                ? <>Tài khoản <strong>{account.email}</strong> là người chơi nên chỉ đăng ký được giải. Để tạo giải, người quản trị máy chủ cấp quyền ban tổ chức bằng lệnh <code>npm run admin:role -- {account.email}</code>, rồi tải lại trang.</>
+                : <>Ban tổ chức <a href={accountLink('#/giai-dau')}>đăng nhập</a> để tạo giải đấu. Người chơi đăng nhập để đăng ký.</>}
+            </p>
+          )}
           <div className="event-list">
             {events.map((item) => (
               <a key={item.id} className="surface event-card" href={tournamentLink(item.id)}>

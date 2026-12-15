@@ -235,6 +235,9 @@ kbd { display: inline-grid; place-items: center; min-width: 23px; height: 24px; 
 .room-code-panel span { display: block; color: var(--muted); font-size: 9px; font-weight: 700; letter-spacing: .12em; }
 .room-code-panel strong { display: block; font: 800 29px/1 var(--display); letter-spacing: .15em; color: var(--blue); user-select: all; }
 .room-caption { margin: 8px 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
+.organizer-hint { margin: 0 0 16px; font-size: 13px; overflow-wrap: anywhere; }
+.organizer-hint code { padding: 1px 5px; border-radius: 4px; background: var(--border); color: var(--text); font-size: 12px; }
+.organizer-hint a { color: var(--blue); }
 .friendly-room-actions .play-button { justify-content: flex-start; }
 .leave-room { margin-top: 6px; }
 .friendly-help { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; margin-top: 10px; }
