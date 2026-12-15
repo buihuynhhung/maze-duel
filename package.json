@@ -12,6 +12,7 @@
     "start": "npm run start -w @maze-duel/server",
     "admin:create": "npm run admin:create -w @maze-duel/server --",
     "admin:password": "npm run admin:password -w @maze-duel/server --",
+    "admin:role": "npm run admin:role -w @maze-duel/server --",
     "db:backup": "node --import tsx apps/server/src/database-cli.ts backup",
     "db:restore": "node --import tsx apps/server/src/database-cli.ts restore",
     "build": "npm run build -w @maze-duel/web",

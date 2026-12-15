@@ -1,7 +1,8 @@
 import express from 'express'
 import type { AddressInfo } from 'node:net'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { AccountStore } from './accounts'
+import { defaultFormats } from '@maze-duel/core'
+import { AccountStore, sessionCookie } from './accounts'
 import type { Administration } from './administration'
 import { openDatabase } from './database'
 import { tournamentApi } from './tournament-api'
@@ -78,4 +79,21 @@ it('đặt lại mật khẩu từ máy chủ và đăng xuất mọi phiên', a
   expect(await accounts.resetPassword('mai@example.test', 'mat-khau-moi-maze-01')).toBe(true)
   expect(accounts.cachedAccount(token)).toBeNull()
   expect(await accounts.authenticate('mai@example.test', 'mat-khau-moi-maze-01')).toMatchObject({ id: user.id })
+}, 30_000)
+
+it('cấp quyền ban tổ chức cho tài khoản đã đăng ký trên trang', async () => {
+  const user = (await accounts.create('Mai', 'mai@example.test', 'mat-khau-maze-test'))!
+  const session = `${sessionCookie}=${accounts.startSession(user.id)}`
+  const settings = { title: 'Cúp nội bộ', difficulty: 'easy', mode: 'full', maxDraws: 3, formats: defaultFormats }
+  const create = () => fetch(`${base}/organizer/tournaments`, {
+    method: 'POST', headers: { 'content-type': 'application/json', cookie: session }, body: JSON.stringify(settings),
+  })
+  expect((await create()).status).toBe(403)
+  expect(accounts.setRole('khong-co@example.test', 'organizer')).toBe('missing')
+  expect(accounts.setRole('mai@example.test', 'organizer')).toBe('changed')
+  expect(accounts.setRole('mai@example.test', 'organizer')).toBe('unchanged')
+  expect(accounts.cachedAccount(session.split('=')[1])?.role).toBe('organizer')
+  expect((await create()).status).toBe(201)
+  expect(accounts.setRole('mai@example.test', 'player')).toBe('changed')
+  expect((await create()).status).toBe(403)
 }, 30_000)

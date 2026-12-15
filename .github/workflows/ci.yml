@@ -63,6 +63,7 @@ jobs:
           curl -fsS http://127.0.0.1:3001/ | grep -qi '<div id="root">'
           docker exec -e MAZE_ADMIN_PASSWORD=ci-password-123 app node --import tsx apps/server/src/create-organizer.ts ci@example.com "CI"
           docker exec -e MAZE_NEW_PASSWORD=ci-password-456 app node --import tsx apps/server/src/reset-password.ts ci@example.com
+          docker exec app node --import tsx apps/server/src/set-role.ts ci@example.com player
           docker exec app node --version | grep -q '^v26\.'
       - if: always()
         run: docker logs app || true

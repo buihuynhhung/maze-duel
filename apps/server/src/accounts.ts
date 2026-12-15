@@ -49,6 +49,16 @@ export class AccountStore {
     return { id: row.id, email: row.email, name: row.name, role: row.role }
   }
 
+  /** Grants or revokes the organizer role of an existing account, for instance one that signed up on the site. */
+  setRole(email: string, role: Role): 'missing' | 'unchanged' | 'changed' {
+    const row = this.db.prepare('SELECT id,role FROM users WHERE email=?').get(email) as { id: string; role: Role } | undefined
+    if (!row) return 'missing'
+    if (row.role === role) return 'unchanged'
+    this.db.prepare('UPDATE users SET role=? WHERE id=?').run(role, row.id)
+    this.forget(row.id)
+    return 'changed'
+  }
+
   private async hash(password: string) {
     const salt = randomBytes(16).toString('hex')
     return `${salt}.${(await derived(password, salt)).toString('hex')}`
