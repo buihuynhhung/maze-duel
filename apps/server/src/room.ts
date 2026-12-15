@@ -285,7 +285,9 @@ export class Room {
   private direction(side: Side, tick: number, now: number) {
     const member = this.members[side]
     if (!member?.connected) return undefined
-    if (now >= member.leaseUntil) clearInput(member)
+    // The lease stops a key held by a client that went quiet. A tap already queued is one step the
+    // player did ask for, so it survives a late tick (a busy event loop) instead of being dropped.
+    if (now >= member.leaseUntil) member.direction = null
     const direction = member.direction ?? member.queued ?? undefined
     if (tick >= this.round!.players[side].nextMoveTick) member.queued = null
     member.ackSeq = member.receivedSeq

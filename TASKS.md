@@ -191,4 +191,5 @@
 - [x] Thông báo theo ngữ cảnh: nhặt vào ô nào và cách dùng, kết quả từng món, hai ô đã đầy khi đứng trên vật phẩm, đứng cạnh công tắc thì nút E sáng lên. Thông báo về sự kiện tự ẩn sau 3,5 giây để quay lại gợi ý.
 - [x] Mục "Công dụng vật phẩm và công tắc" mở sẵn trước ván, tự thu gọn khi ván bắt đầu. Cùng nội dung có trong hộp Điều khiển (Esc) và trang Hướng dẫn.
 - [x] Playwright có thêm ca nhặt vật phẩm, đọc thông báo, chọn ô trống rồi vẫn dùng được bằng Space.
-- Vitest đạt 131 ca. Playwright đạt 8 ca.
+- [x] Sửa lỗi server bỏ mất một lần nhấn phím nhanh khi vòng tick chạy trễ quá 400 ms (hạn input), ví dụ lúc server đang bận dựng lại replay. Hết hạn input giờ chỉ thả hướng đang giữ, bước đã xếp hàng vẫn đi. Lỗi này làm Playwright giao hữu thỉnh thoảng hỏng trên CI.
+- Vitest đạt 132 ca. Playwright đạt 8 ca.
