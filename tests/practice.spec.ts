@@ -1,5 +1,8 @@
 import { expect, test } from '@playwright/test'
-import { directionNames, generateMaze, gridBeforeExit, neighbor, samePoint, shortestPath } from '@maze-duel/core'
+import { directionNames, generateMaze, generateTacticalMaze, gridBeforeExit, neighbor, samePoint, shortestPath } from '@maze-duel/core'
+import type { ItemKind } from '@maze-duel/core'
+
+const itemNames: Record<ItemKind, string> = { radar: 'Radar', speed: 'Tăng tốc', shield: 'Khiên', trap: 'Bẫy làm chậm' }
 
 const arrowKeys = { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' }
 
@@ -72,6 +75,46 @@ test('chọn độ khó, đấu với bot và mở Esc trong khi đồng hồ ti
   await expect(page.getByRole('dialog')).toBeHidden()
   await page.clock.fastForward(180_000)
   await expect(page.getByRole('heading', { name: 'Bot chiến thắng' })).toBeVisible()
+})
+
+test('nhặt vật phẩm, đọc công dụng và dùng bằng Space kể cả khi đang chọn ô trống', async ({ page }) => {
+  await page.goto('/#/luyen-tap?do-kho=easy')
+  const board = page.getByTestId('maze')
+  await expect(board).toHaveAttribute('data-renderer', 'ready')
+  await expect(page.getByLabel('Chú thích bản đồ')).toContainText('Radar')
+  await expect(page.getByText('Vật phẩm là các hình thoi màu trên bản đồ.')).toBeVisible()
+  const { maze, layout } = generateTacticalMaze('easy', Number(await board.getAttribute('data-seed')))
+  const grid = gridBeforeExit(maze)
+  const path = layout.pickups.map((item) => shortestPath(grid, maze.starts.blue, item.position))
+    .filter((route) => route.length > 1).sort((a, b) => a.length - b.length)[0]
+  const end = path.findIndex((point, index) => index > 0 && layout.pickups.some((item) => samePoint(item.position, point)))
+  const item = layout.pickups.find((entry) => samePoint(entry.position, path[end]))!
+  const name = itemNames[item.kind]
+
+  await page.clock.install()
+  await page.getByRole('button', { name: 'Bắt đầu ván' }).click()
+  await page.clock.runFor(3100)
+  await expect(page.locator('[data-phase]')).toHaveAttribute('data-phase', 'PLAYING')
+  let current = maze.starts.blue
+  for (const step of path.slice(1, end + 1)) {
+    const direction = directionNames.find((heading) => samePoint(neighbor(current, heading), step))!
+    await page.keyboard.press(arrowKeys[direction])
+    await page.clock.runFor(200)
+    await expect(board).toHaveAttribute('data-position', `${step.x},${step.y}`)
+    current = step
+  }
+  await expect(page.getByRole('button', { name: `Ô 1: ${name}` })).toBeVisible()
+  await expect(page.getByText(`Đã nhặt ${name} vào ô 1. Nhấn Space để dùng.`)).toBeVisible()
+  // Choosing the empty slot does not strand the item: Space falls back to the slot that holds one.
+  await page.keyboard.press('Digit2')
+  const use = page.getByRole('button', { name: `Dùng ${name}` })
+  await expect(use).toBeEnabled()
+  await page.keyboard.press('Space')
+  await page.clock.runFor(100)
+  await expect(page.getByRole('button', { name: 'Ô 1: Trống' })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: item.kind === 'trap' ? 'Đã đặt bẫy' : 'đã bật' })).toBeVisible()
+  await page.getByRole('button', { name: 'Công dụng vật phẩm và công tắc' }).click()
+  await expect(page.locator('.tactical-panel .item-guide')).toContainText('Đứng trên hoặc sát công tắc')
 })
 
 test('trang chủ và hướng dẫn vừa với màn hình 390 px', async ({ page }) => {

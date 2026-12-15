@@ -182,3 +182,13 @@
 
 - [x] Trang Giải đấu giải thích vì sao không thấy nút **Tạo giải đấu**: chưa đăng nhập, hoặc tài khoản là người chơi (kèm lệnh cấp quyền). Trước đây phần này để trống.
 - [x] Lệnh `admin:role` cấp hoặc thu hồi quyền ban tổ chức cho tài khoản đã đăng ký trên trang. Trước đây `admin:create` từ chối email đã tồn tại nên không có cách nâng quyền.
+
+## Bảo trì · Đợt 7 · Vật phẩm dễ hiểu hơn
+
+- [x] Dưới bàn chơi có chú thích các ký hiệu: bốn vật phẩm, công tắc và cửa. Biểu tượng trong chú thích, trong ô vật phẩm và trên bản đồ là cùng một hình, cùng màu (`palette.ts`, `items.tsx`).
+- [x] Bảng **Vật phẩm** (trước là "Chiến thuật") ghi công dụng ngắn của món trong mỗi ô. Nút dùng ghi tên món (**Dùng Radar**) và thời gian hồi.
+- [x] Space dùng món ở ô còn lại khi ô đang chọn trống. Trước đây dùng hết ô 1 rồi nhấn Space sẽ báo "Ô này đang trống" dù ô 2 còn đồ.
+- [x] Thông báo theo ngữ cảnh: nhặt vào ô nào và cách dùng, kết quả từng món, hai ô đã đầy khi đứng trên vật phẩm, đứng cạnh công tắc thì nút E sáng lên. Thông báo về sự kiện tự ẩn sau 3,5 giây để quay lại gợi ý.
+- [x] Mục "Công dụng vật phẩm và công tắc" mở sẵn trước ván, tự thu gọn khi ván bắt đầu. Cùng nội dung có trong hộp Điều khiển (Esc) và trang Hướng dẫn.
+- [x] Playwright có thêm ca nhặt vật phẩm, đọc thông báo, chọn ô trống rồi vẫn dùng được bằng Space.
+- Vitest đạt 131 ca. Playwright đạt 8 ca.

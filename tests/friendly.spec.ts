@@ -113,7 +113,7 @@ test('hai trình duyệt độc lập tạo phòng, Ready, đồng bộ, kết n
       position = next
     }
     await host.keyboard.press('KeyE')
-    await expect(host.getByText('Đã đóng cửa chiến thuật.')).toBeVisible()
+    await expect(host.getByText('Đã đóng cửa chiến thuật trong 5 giây.')).toBeVisible()
     await expect.poll(() => orange.latest()?.round?.field.doors.filter((door) => door.closed).length).toBe(1)
     await expect.poll(() => orange.latest()?.round?.field.doors.filter((door) => door.closed).length, { timeout: 6500 }).toBe(0)
 
@@ -189,11 +189,11 @@ test('hai trình duyệt nhận tầm nhìn riêng, nhặt và dùng Radar có �
     // Moving sends only the fog cells that changed, and the rebuilt map stays readable.
     expect(blue.patches()).toBeGreaterThan(0)
     expect(blue.latest()?.round?.fog?.cells).toHaveLength(initial.fog!.size ** 2)
-    await expect(host.getByText('Đã nhặt Radar.')).toBeVisible()
+    await expect(host.getByText('Đã nhặt Radar vào ô 1. Nhấn Space để dùng.')).toBeVisible()
     const count = await soundCount()
     await host.keyboard.press('Digit1')
     await host.keyboard.press('Space')
-    await expect(host.getByText('Đã dùng Radar.')).toBeVisible()
+    await expect(host.getByText('Radar đã bật: thấy cả bản đồ và đối thủ trong 4 giây.')).toBeVisible()
     await expect.poll(soundCount).toBeGreaterThan(count)
     await expect(host.getByRole('button', { name: 'Ô 1: Trống' })).toBeVisible()
     await expect.poll(() => blue.latest()?.round?.players.orange?.position).toEqual(peerInitial.own.position)

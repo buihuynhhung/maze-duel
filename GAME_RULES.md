@@ -20,7 +20,7 @@
 
 ## Vật phẩm, cửa và tầm nhìn
 
-- Mỗi ván có hai bản sao đối xứng của mỗi loại vật phẩm. Đi qua vật phẩm để nhặt vào ô trống. Nếu cả hai cùng bước vào một vật phẩm trong cùng một nhịp mô phỏng, vật phẩm thuộc về người có điểm xuất phát gần bản sao đó (bản sao nằm ở nửa bản đồ của người đó). Nếu người đó đã đầy ô, người kia nhặt. Dùng phím 1/2 để chọn ô và Space để sử dụng. Vật phẩm tiêu hao sau khi dùng và hai ô dùng chung thời gian hồi 1 giây.
+- Mỗi ván có hai bản sao đối xứng của mỗi loại vật phẩm. Đi qua vật phẩm để nhặt vào ô trống. Nếu cả hai cùng bước vào một vật phẩm trong cùng một nhịp mô phỏng, vật phẩm thuộc về người có điểm xuất phát gần bản sao đó (bản sao nằm ở nửa bản đồ của người đó). Nếu người đó đã đầy ô, người kia nhặt. Dùng phím 1/2 để chọn ô và Space để sử dụng. Nếu ô đang chọn trống, Space dùng vật phẩm ở ô còn lại. Không nhặt được khi cả hai ô đã đầy. Vật phẩm tiêu hao sau khi dùng và hai ô dùng chung thời gian hồi 1 giây.
 - **Tăng tốc** tăng 40% tốc độ trong 3 giây, có hiệu lực ngay cả với bước đang đi. **Radar** mở toàn bộ bản đồ và hiển thị đối thủ cho người dùng trong 4 giây. **Khiên** chặn một lần làm chậm và tự hết hạn sau 10 giây.
 - **Bẫy** đặt dưới chân người chơi. Bẫy hết sau 15 giây nếu đối thủ chưa đi qua. Khi kích hoạt, bẫy giảm 35% tốc độ trong 3 giây. Ô xuất phát, chìa khóa và cổng đích không nhận bẫy. Dùng lại tăng tốc hoặc trúng bẫy lần nữa làm mới thời hạn hiệu ứng tương ứng.
 - Đứng trên ô công tắc hoặc cạnh công tắc một ô rồi nhấn **E** để đóng cửa chiến thuật trong 5 giây. Cửa từ chối đóng nếu đang có người hoặc nếu một bên mất đường qua các chìa khóa còn lại đến đích. Công tắc có 2 giây hồi sau khi cửa mở lại.

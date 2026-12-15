@@ -7,6 +7,7 @@ import { roomCodePattern, secondsRemaining, sizes, tickMs } from '@maze-duel/cor
 import type { BoardState, Difficulty, RoomSnapshot, Seat, Session, Side, ViewMode } from '@maze-duel/core'
 import { FriendlyLeaderboard } from './FriendlyRecords'
 import { Controls, MazeBoard } from './MazeBoard'
+import { BoardLegend } from './items'
 import { AudioControls, TacticalPanel } from './TacticalPanel'
 import { useFriendly } from './useFriendly'
 import { useGameAudio } from './useGameAudio'
@@ -260,6 +261,7 @@ function Arena({ game, room, session, board, back }: { game: Game; room: RoomSna
           <div><span className="legend-dot violet" /> Cổng đích</div>
           <span className="arena-size">{board.maze.size} × {board.maze.size}</span>
         </div>
+        <BoardLegend />
       </section>
       <aside className={`practice-sidebar${playing ? ' playing-sidebar' : ''}`}>
         <RoomActions game={game} room={room} session={session} back={back} />
@@ -274,7 +276,7 @@ function Arena({ game, room, session, board, back }: { game: Game; room: RoomSna
           <button type="button" className="friendly-help" aria-expanded={help} onClick={() => setHelp(!help)}>
             <CircleHelp size={16} /> Điều khiển <kbd>Esc</kbd>
           </button>
-          {help && <p className="friendly-help-text">Dùng WASD hoặc phím mũi tên để đi. Phím 1/2 chọn ô, Space dùng vật phẩm và E gạt công tắc. Đồng hồ vẫn chạy khi xem hướng dẫn.</p>}
+          {help && <p className="friendly-help-text">Dùng WASD hoặc phím mũi tên để đi. Đi qua vật phẩm để nhặt vào ô 1 hoặc 2. Space dùng món ở ô đang chọn (phím 1/2 để đổi ô), E gạt công tắc. Đồng hồ vẫn chạy khi xem hướng dẫn.</p>}
           {playing && <Controls press={game.press} release={game.release} />}
         </section>
         <TacticalPanel key={room.roundNumber} frame={round} playing={playing} send={game.action} />
