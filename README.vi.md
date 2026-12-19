@@ -70,7 +70,7 @@ Mở **<http://localhost:5173>** là vào chơi được. Lệnh này chạy cù
 
 **Bắt đầu giao hữu:** nhập tên, chọn **Tạo phòng mới**, gửi mã hoặc liên kết cho đối thủ. Người kia nhập tên và mã phòng, rồi cả hai bấm **Sẵn sàng**. Nếu rớt mạng, giữ hoặc tải lại trang trong cùng tab để về lại ghế.
 
-Luật đầy đủ (tiêu chí phân định, chi tiết vật phẩm, sương mù, thể thức giải): xem [GAME_RULES.md](GAME_RULES.md).
+Luật đầy đủ (tiêu chí phân định, chi tiết vật phẩm, sương mù, thể thức giải): xem [GAME_RULES.md](docs/GAME_RULES.md).
 
 ## Tổ chức giải đấu
 
@@ -258,16 +258,17 @@ apps/
 packages/
   core/          Logic dùng chung: sinh mê cung, luật ván, vật phẩm, tầm nhìn, bot, thể thức giải
 tests/           Playwright end-to-end và kiểm thử tải
+docs/            Luật chơi, kiến trúc, kế hoạch và tiến độ
 deploy/caddy/    Bản dựng Caddy cho proxy HTTPS
 Dockerfile, docker-compose.yml, Caddyfile, .env.example
 ```
 
 ### Tài liệu dự án
 
-- [Luật chơi](GAME_RULES.md)
-- [Kiến trúc](ARCHITECTURE.md)
-- [Kế hoạch triển khai](PLAN.md)
-- [Tiến độ và kiểm thử](TASKS.md)
+- [Luật chơi](docs/GAME_RULES.md)
+- [Kiến trúc](docs/ARCHITECTURE.md)
+- [Kế hoạch triển khai](docs/PLAN.md)
+- [Tiến độ và kiểm thử](docs/TASKS.md)
 
 <details>
 <summary>Prompt tạo hình minh họa trang chủ</summary>
@@ -277,6 +278,10 @@ Tệp [maze-hero.webp](apps/web/public/maze-hero.webp) được tạo bằng cô
 > Use case: stylized-concept. Asset type: landscape web game hero background for an original Vietnamese esports maze racing game. Create a stunning high-end 3D isometric render of an intricate, actual maze made of tall graphite basalt rectangular block walls on a dark navy motherboard-like platform. The maze viewed from a steep 55 degree overhead isometric angle, it fills the RIGHT 72 percent of frame, foreground nearest edge near lower right. The left 32 percent is solid near-black navy #0c101b dark negative space fading smoothly, to place title copy on top. Strong beautiful separate pools of cold cobalt blue / cyan light across the rear upper left of the maze and molten bright coral-orange on its right front half, glancing light reflecting off carefully beveled metal walls. Two slim neon luminous route lines in the corridors, cool cyan and hot amber, racing toward a tiny white-blue luminous square exit gate close to center of the maze, light trails sharp and clean with elegant small motes. Maze walls very dark with vibrant reflective top edges, deliberate geometric architecture, modern esports key art, premium Unreal-engine quality with perfect legibility of the large square walls and dense contiguous maze geometry. Cinematic contrast and restrained bloom. No characters, no type, no UI, no symbol overlays, no logo, no watermark. Do not frame the entire platform with visible outer margins; close enough so the right front wall crops out of frame. Landscape 3:2 or wider.
 
 </details>
+
+## Đóng góp
+
+Mọi báo lỗi, ý tưởng và pull request đều được hoan nghênh. Hãy đọc [CONTRIBUTING.md](CONTRIBUTING.md) trước, và báo lỗ hổng bảo mật riêng tư theo hướng dẫn trong [SECURITY.md](SECURITY.md). Các thay đổi được ghi trong [CHANGELOG.md](CHANGELOG.md).
 
 ## Giấy phép
 
