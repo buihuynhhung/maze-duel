@@ -14,7 +14,7 @@
     "@fontsource/be-vietnam-pro": "^5.0.0",
     "@maze-duel/core": "*",
     "@tailwindcss/vite": "^4.1.0",
-    "lucide-react": "^1.93.0",
+    "lucide-react": "^1.95.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "socket.io-client": "^4.8.1",
@@ -23,7 +23,7 @@
   "devDependencies": {
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.1.0",
-    "@vitejs/plugin-react": "^6.3.1",
-    "vite": "^8.4.4"
+    "@vitejs/plugin-react": "^6.4.0",
+    "vite": "^8.4.5"
   }
 }
