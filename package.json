@@ -27,11 +27,11 @@
     "engine.io-client": { "ws": "8.23.2" }
   },
   "devDependencies": {
-    "@playwright/test": "^1.56.1",
+    "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
     "concurrently": "^10.1.0",
-    "typescript": "~7.0.2",
-    "vite": "^8.4.4",
+    "typescript": "~7.1.2",
+    "vite": "^8.4.5",
     "vitest": "^4.0.0"
   }
 }
